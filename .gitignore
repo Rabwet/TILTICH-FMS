@@ -1,0 +1,15 @@
+node_modules/
+*.sqlite*
+*.db*
+.env*
+*.xlsx
+*.docx
+*.log
+*.bak
+__pycache__/
+Still Afloat.html
+tiltich-release*.tar.gz
+.wrangler/
+supabase/.build/
+supabase/.temp/
+automation/private/

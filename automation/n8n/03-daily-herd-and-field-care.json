@@ -1,0 +1,179 @@
+{
+  "name": "Tiltich • Daily herd and field care",
+  "nodes": [
+    {
+      "name": "Nairobi schedule",
+      "id": "15ca5e29-cb80-4080-abbe-31d185ec2ba4",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Refresh cow health and session summaries",
+      "id": "2ee2ca31-e35d-4de5-ad96-ed0e3832e946",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        270,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"herd\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Review crop stage and forecast",
+      "id": "dc27d00c-182a-464a-88ca-404f424bb3c0",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        540,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"crops\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Queue assigned work for owner review",
+      "id": "f6a7ca81-5b85-47e1-ad56-d2a7ea21fae1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        810,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"task\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Check workflow outcomes",
+      "id": "c055f209-20c3-484f-b4d5-8d2eba411fa8",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const results = [\"Refresh cow health and session summaries\",\"Review crop stage and forecast\",\"Queue assigned work for owner review\"].map(name => ({step:name, state:$(name).first().json.state, count:$(name).first().json.processed || 0}));\nreturn [{json:{results, needsReview:results.some(r=>r.state==='review'), inactive:results.filter(r=>r.state==='disabled').map(r=>r.step)}}]"
+      }
+    }
+  ],
+  "connections": {
+    "Nairobi schedule": {
+      "main": [
+        [
+          {
+            "node": "Refresh cow health and session summaries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh cow health and session summaries": {
+      "main": [
+        [
+          {
+            "node": "Review crop stage and forecast",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review crop stage and forecast": {
+      "main": [
+        [
+          {
+            "node": "Queue assigned work for owner review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue assigned work for owner review": {
+      "main": [
+        [
+          {
+            "node": "Check workflow outcomes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Nairobi",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

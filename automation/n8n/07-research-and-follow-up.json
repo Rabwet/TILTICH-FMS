@@ -1,0 +1,139 @@
+{
+  "name": "Tiltich • Research and follow-up",
+  "nodes": [
+    {
+      "name": "Nairobi schedule",
+      "id": "21742f50-3600-4034-9dbb-ce6cc7fb6235",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Run the selected research tool",
+      "id": "2eed790d-4935-420f-ac26-8efdd5e27a3a",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        270,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"research\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Route separately requested work to owner",
+      "id": "f38e29b3-d3e0-46a1-b422-8309fae61f7b",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        540,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"task\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Check workflow outcomes",
+      "id": "f9ec2c70-7606-4e6e-92f4-989fc1216ad5",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        810,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const results = [\"Run the selected research tool\",\"Route separately requested work to owner\"].map(name => ({step:name, state:$(name).first().json.state, count:$(name).first().json.processed || 0}));\nreturn [{json:{results, needsReview:results.some(r=>r.state==='review'), inactive:results.filter(r=>r.state==='disabled').map(r=>r.step)}}]"
+      }
+    }
+  ],
+  "connections": {
+    "Nairobi schedule": {
+      "main": [
+        [
+          {
+            "node": "Run the selected research tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run the selected research tool": {
+      "main": [
+        [
+          {
+            "node": "Route separately requested work to owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route separately requested work to owner": {
+      "main": [
+        [
+          {
+            "node": "Check workflow outcomes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Nairobi",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

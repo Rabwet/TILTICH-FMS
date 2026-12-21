@@ -1,0 +1,179 @@
+{
+  "name": "Tiltich • Field task sync",
+  "nodes": [
+    {
+      "name": "Nairobi schedule",
+      "id": "84ef241c-1469-4715-88ea-451a29a2ab1c",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Find approved assignments",
+      "id": "9489749d-083c-4a85-9ef6-b8c82f3731be",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        270,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"refresh\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Create mapped ClickUp task",
+      "id": "19f0e0a8-14ec-4507-9030-f1bf55527a09",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        540,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"clickup\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Reconcile closed work in both systems",
+      "id": "948e92d3-17ee-473f-9a7c-fac1846e7339",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        810,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"tracking\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Check workflow outcomes",
+      "id": "59052e42-a2ec-4c04-b54c-203cc0376e0a",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const results = [\"Find approved assignments\",\"Create mapped ClickUp task\",\"Reconcile closed work in both systems\"].map(name => ({step:name, state:$(name).first().json.state, count:$(name).first().json.processed || 0}));\nreturn [{json:{results, needsReview:results.some(r=>r.state==='review'), inactive:results.filter(r=>r.state==='disabled').map(r=>r.step)}}]"
+      }
+    }
+  ],
+  "connections": {
+    "Nairobi schedule": {
+      "main": [
+        [
+          {
+            "node": "Find approved assignments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find approved assignments": {
+      "main": [
+        [
+          {
+            "node": "Create mapped ClickUp task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create mapped ClickUp task": {
+      "main": [
+        [
+          {
+            "node": "Reconcile closed work in both systems",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile closed work in both systems": {
+      "main": [
+        [
+          {
+            "node": "Check workflow outcomes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Nairobi",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

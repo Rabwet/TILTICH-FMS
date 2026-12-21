@@ -1,0 +1,139 @@
+{
+  "name": "Tiltich • Harvest accounting",
+  "nodes": [
+    {
+      "name": "Nairobi schedule",
+      "id": "c320b27a-1936-480c-96a4-c137ff991a02",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Read current harvest revisions",
+      "id": "ad4e3ed6-b0cc-4c09-8b47-279824c71a90",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        270,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"refresh\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Reconcile sold and home quantities",
+      "id": "44dc9e04-25c0-48f3-9d53-fcedbcd64e2a",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        540,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"accounting\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Check workflow outcomes",
+      "id": "11e004d0-e248-47bf-a797-3ef6e123eb57",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        810,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const results = [\"Read current harvest revisions\",\"Reconcile sold and home quantities\"].map(name => ({step:name, state:$(name).first().json.state, count:$(name).first().json.processed || 0}));\nreturn [{json:{results, needsReview:results.some(r=>r.state==='review'), inactive:results.filter(r=>r.state==='disabled').map(r=>r.step)}}]"
+      }
+    }
+  ],
+  "connections": {
+    "Nairobi schedule": {
+      "main": [
+        [
+          {
+            "node": "Read current harvest revisions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read current harvest revisions": {
+      "main": [
+        [
+          {
+            "node": "Reconcile sold and home quantities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile sold and home quantities": {
+      "main": [
+        [
+          {
+            "node": "Check workflow outcomes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Nairobi",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

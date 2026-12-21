@@ -1,0 +1,179 @@
+{
+  "name": "Tiltich • Knowledge and compliance",
+  "nodes": [
+    {
+      "name": "Nairobi schedule",
+      "id": "f5ff3f93-6db9-463a-83e1-f394289ba41d",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Find supplier and evidence updates",
+      "id": "624f466e-948d-4c6e-981e-e457dcf0c24a",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        270,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"refresh\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Update limited supplier fields",
+      "id": "773b289e-f163-41ce-acc7-0c1c3ee3e35c",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        540,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"directory\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Route evidence to compliance log",
+      "id": "9555fdc4-1ce0-42e0-a82f-0287c42c2ad7",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        810,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bwtlgsdlayafxletkvja.supabase.co/functions/v1/tiltich-operations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":\"compliance\"}",
+        "options": {
+          "timeout": 100000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "notes": "Select the private Tiltich header credential. Never enter an API key in a workflow field."
+    },
+    {
+      "name": "Check workflow outcomes",
+      "id": "fc052a49-86da-4d90-8b58-bee7fac669eb",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const results = [\"Find supplier and evidence updates\",\"Update limited supplier fields\",\"Route evidence to compliance log\"].map(name => ({step:name, state:$(name).first().json.state, count:$(name).first().json.processed || 0}));\nreturn [{json:{results, needsReview:results.some(r=>r.state==='review'), inactive:results.filter(r=>r.state==='disabled').map(r=>r.step)}}]"
+      }
+    }
+  ],
+  "connections": {
+    "Nairobi schedule": {
+      "main": [
+        [
+          {
+            "node": "Find supplier and evidence updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find supplier and evidence updates": {
+      "main": [
+        [
+          {
+            "node": "Update limited supplier fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update limited supplier fields": {
+      "main": [
+        [
+          {
+            "node": "Route evidence to compliance log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route evidence to compliance log": {
+      "main": [
+        [
+          {
+            "node": "Check workflow outcomes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Nairobi",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}
