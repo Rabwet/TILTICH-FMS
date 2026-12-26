@@ -41,8 +41,10 @@ Deno.serve(async (req: Request) => {
       for(let i=0;i<data.length;i+=8192) bytes+=String.fromCharCode(...data.subarray(i,i+8192))
       return json({data:'data:image/'+p.path.split('.').pop()+';base64,'+btoa(bytes)})
     }
-    const r=await fetch(base+'/rest/v1/rpc/tiltich_api',{method:'POST',headers:{...auth,'Content-Type':'application/json'},
-      body:JSON.stringify({op,p})})
+    // The gateway only needs the read-only weather view, never site management or scheduler actions.
+    const weather = op === 'weather'
+    const r=await fetch(base+'/rest/v1/rpc/'+(weather ? 'tiltich_weather' : 'tiltich_api'),{method:'POST',headers:{...auth,'Content-Type':'application/json'},
+      body:JSON.stringify(weather ? {op:'current',p:{}} : {op,p})})
     if(!r.ok){
       const e=await r.json()
       console.error('Database call failed',op,r.status,e.code)

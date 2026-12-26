@@ -1,6 +1,6 @@
 import { confirmation, exchange } from './registration'
 import { change } from '../domain.mjs'
-import { actor, api, local, lock, key, pending, project, drain, registerRetry } from './queue'
+import { actor, api, local, lock, key, pending, project, drain, registerRetry, clearCowPhotos } from './queue'
 export { api }
 
 export function farmStore(update) {
@@ -125,6 +125,8 @@ export function farmStore(update) {
         error = 'Sign in again to sync. Pending entries are stored on this device.'
         await local('state', null)
         await local('device', null)
+        await local('herd-photos', null)
+        await clearCowPhotos()
       } else if (e.status && e.status < 500 && e.status !== 429) error = e.message
       else {
         offline = true
@@ -198,6 +200,8 @@ export function farmStore(update) {
     await lock(async () => {
       await local('state', null)
       await local('device', null)
+      await local('herd-photos', null)
+      await clearCowPhotos()
     })
     channel?.postMessage('account')
     if (owner) location.replace('/signout-with-chatgpt?return_to=%2F')

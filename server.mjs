@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { execFile } from 'node:child_process'
-import { change, workerView } from './domain.mjs'
+import { change, cowPhotoLimits, workerView } from './domain.mjs'
+import { herdPhotos } from './herd-photos/index.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const types = {
@@ -104,6 +105,10 @@ export function createFarm(path = dataPath) {
       if (!query('SELECT id FROM mutations WHERE id=?').get(m.id)) {
         const all = records()
         const r = change(all, m, role === 'Owner')
+        if (m.cowPhotos) {
+          for (const [view, data] of Object.entries(m.cowPhotos))
+            query('INSERT INTO photos VALUES (?,?)').run('herd:' + m.id + ':' + view, data)
+        }
         if (m.photo) {
           if (
             m.op !== 'add' ||
@@ -209,6 +214,14 @@ export function createFarm(path = dataPath) {
         return send({})
       }
       if (!session) fail(401, 'Sign in again to sync.')
+      if (route === 'herd-photos' && req.method === 'GET') return send(herdPhotos)
+      if (route === 'herd-photo' && req.method === 'GET') {
+        const version = url.searchParams.get('version'), view = url.searchParams.get('view')
+        if (!uuid.test(version) || !Object.hasOwn(cowPhotoLimits, view)) fail(404, 'Photo unavailable.')
+        const image = query('SELECT data FROM photos WHERE id=?').get('herd:' + version + ':' + view)
+        if (!image) fail(404, 'Photo unavailable.')
+        return send(image)
+      }
       const { role, expires } = session,
         owner = role === 'Owner'
       if (route === 'state' && !post) {

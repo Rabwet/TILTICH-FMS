@@ -13,8 +13,26 @@ Use the read-only section of **operator.sql** in Supabase SQL Editor to see the 
 - `farm_ops.herd` compares the last two complete seven-day windows separately for AM and PM. A review is flagged after more than a 15% decline with at least four readings in each window. This is an operational screening rule. Herd kg remain separate from individual litres. Record a cow’s actual service and the follow-up result. The system never confirms pregnancy from a service alone.
 - `farm_ops.care_notes` holds daily cow and crop reviews. The two existing tea blocks use their picking interval, most recent weighing and pruning date when recorded. Enter actual crop plots, crop or variety, planting and harvest dates in Tiltich before field-specific reviews can run.
 - Each approved crop plan supplies milestones relative to planting, pruning or harvest. The next seven days of work appear with the review. Use local advice and soil tests for amounts, timing and eligibility. See [KALRO](https://keep.kalro.org/) and the [Kenya Meteorological Department](https://meteo.go.ke/). No automatic application of inputs is authorised.
-- For weather, specify the plot coordinates and an approved plan. Set `WEATHER_ENABLED=true` only after confirming provider terms and permission to share coordinates. The [Open-Meteo forecast](https://open-meteo.com/en/docs) uses the current and following day in Nairobi time. Missing data produces a request to check conditions. The 3°C and 30°C screening flags are contextual prompts. They are not crop-specific prescriptions.
+- Crop reviews use current weather for a linked plot or block and the next two calendar days including today, in Nairobi time. The 3°C and 30°C flags are contextual prompts. Check actual field conditions before acting.
 - `farm_ops.harvest_accounts` reflects the current harvest entries immediately. The ledger updates those same IDs and marks reversals. Unpriced sales stay open and household value stays separate from cash. Nothing is exported to an outside accountant.
+
+### Expected harvest
+
+In **Crops & plots**, enter the crop and planting date. The form, offline queue and server share the maturity table in `domain.mjs`. The suggested date is the midpoint of the range rounded to the nearest whole day after planting. A reminder flags the start of the window for a field check. Actual yield is recorded separately. Weather and growing conditions can shift the date.
+
+- [KALRO dry beans](https://www.kalro.org/navcdp/docs/Final%20Dry-Beans-TIMPs%20for%20upload.pdf#page=115) gives 75–90 days from sowing for generic dry beans. The entries for KAT B1 and Chelalang use the cultivar ranges on pages 59 and 37. Choose French beans for fresh pods. Their first picking estimate uses the early crop range in [The Organic Farmer](https://infonet-biovision.org/sites/default/files/pdf/TOF%20February%202023%20Bimonthly.pdf#page=7).
+- For kale, use the transplant date. The estimate uses [Agripack’s Sukuma Wiki reference](https://agripackseeds.co.ke/product/collards-sukuma-wiki/). Other profiles use the indicative growing periods in [FAO Table 6](https://www.fao.org/4/s2022e/s2022e07.htm). For repeated pickings, the FAO period estimates the end of the crop cycle.
+- Type the crop first, then the variety. Unlisted varieties of a known crop use the displayed crop range. For an unlisted crop, enter the maturity period printed on its seed label.
+
+### Weather by farm and plot
+
+[Weather data by Open-Meteo](https://open-meteo.com/en/docs). Current conditions are estimates from weather models. Rainfall in the current reading covers the preceding interval, measured in seconds. Daily rainfall is a forecast total. Read `farm_ops.weather_now` in the private SQL editor. The backend provides temperature in °C, relative humidity in percent, precipitation in mm, wind and gusts in km/h, wind direction in degrees, a WMO weather code and two days of forecasts.
+
+After the owner agrees to share each location, use the registration example in `operator.sql`. Enter latitude first, longitude second, in decimal degrees. For a linked plot or block, use its current farm record ID. A standalone farm can use a null target. Keep coordinates out of Git. The weather request sends the point and weather parameters without farm names, record IDs or other farm data.
+
+New locations default to the [free non-commercial Open-Meteo service](https://open-meteo.com/en/pricing) without an API key. Locations stay disabled until explicitly enabled. For commercial use, select `commercial` and set the `OPEN_METEO_API_KEY` Edge Function secret. Leave the legacy `WEATHER_ENABLED` setting off for registered sites. It controls a separate daily forecast on older crop plans.
+
+The private scheduler checks for work at minutes 02, 17, 32 and 47 of each hour. Up to 20 sites refresh per run, oldest first. A site costs about 96 requests a day at this cadence. Set `enabled=false` to stop a site. A failed refresh retains the previous reading with its timestamp and an error status. Readings older than 45 minutes are stale. Only current readings inform linked crop reviews. When a site moves, the previous reading is cleared. No browser or worker credentials have access to the location table.
 
 ## Connect one service at a time
 

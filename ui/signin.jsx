@@ -102,8 +102,16 @@ export function CloudSignIn({ account, store }) {
       <p>
         {worker
           ? 'Sign in online once to prepare this phone for offline use.'
-          : 'Sign in or register. The farm owner approves new accounts.'}
+          : 'Use your farm account or select Worker PIN to open the field log.'}
       </p>
+      {!worker && (
+        <>
+          <a className="owner-entry" href="/signin-with-chatgpt?return_to=%2F" target="_top">
+            <ShieldCheck size={19} /> Owner sign-in with ChatGPT
+          </a>
+          <div className="alternative">or</div>
+        </>
+      )}
       <Field label="Sign-in method">
         <select name="method" value={method} disabled={busy} onChange={(e) => select(e.target.value)}>
           <option value="email">Email link</option>
@@ -181,11 +189,7 @@ export function CloudSignIn({ account, store }) {
         </button>
       )}
       {available.unknown && !worker && <p>Reconnect to check available sign-in methods.</p>}
-      {!worker && (
-        <a className="owner-entry" href="/signin-with-chatgpt?return_to=%2F" target="_top">
-          <ShieldCheck size={17} /> Owner sign-in with ChatGPT
-        </a>
-      )}
+      {!worker && !notice && <p className="access-help">New farm accounts need the owner’s approval.</p>}
       {!worker && account.wrongAccount && (
         <p className="error" role="alert">
           Choose the original owner account.{' '}

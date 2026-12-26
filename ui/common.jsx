@@ -1,9 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 import {
   Milk,
-  Leaf,
   Sprout,
-  Flower2,
   Wallet,
   ClipboardList,
   Package,
@@ -18,6 +16,7 @@ import {
   FileDown,
   Printer,
 } from 'lucide-react'
+import { TeaShoot, Bee } from './art'
 import { period, today, milkTotal, round, byKind, sum } from '../domain.mjs'
 
 export const num = (x) => (x == null ? '—' : x.toLocaleString('en-KE', { maximumFractionDigits: 2 }))
@@ -77,8 +76,9 @@ export const kinds = {
   contact: 'Contact',
   draft: 'Suggestion',
 }
-export const enterpriseIcon = { Dairy: Milk, Tea: Leaf, Crops: Sprout, Apiary: Flower2, Unassigned: Wallet }
+export const enterpriseIcon = { Dairy: Milk, Tea: TeaShoot, Crops: Sprout, Apiary: Bee, Unassigned: Wallet }
 export const iconFor = (r) =>
+  (['Tea', 'Apiary'].includes(r.enterprise) && enterpriseIcon[r.enterprise]) ||
   ({ expense: Wallet, task: ClipboardList, stock: Package, movement: Package, contact: UsersRound })[
     r.kind
   ] ||
@@ -133,12 +133,18 @@ export function Modal({ children, title, close, wide }) {
   const ref = useRef()
   useEffect(() => {
     const d = ref.current
+    const trigger = document.activeElement
     d.showModal()
-    return () => d.close()
+    d.querySelector('.filter input')?.focus()
+    return () => {
+      d.close()
+      if (trigger?.isConnected) trigger.focus({preventScroll:true})
+    }
   }, [])
   return (
     <dialog
       ref={ref}
+      aria-label={typeof title === 'string' ? title : undefined}
       className={wide ? 'wide' : ''}
       onCancel={close}
       onClick={(e) => {
@@ -267,6 +273,7 @@ export function Filter({ value, onChange, placeholder = 'Search records' }) {
       <input
         aria-label={placeholder}
         placeholder={placeholder}
+        type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />

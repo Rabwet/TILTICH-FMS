@@ -7,13 +7,37 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { unlinkSync } from 'node:fs'
 import { createFarm } from '../server.mjs'
-import { change, alerts, reminders, day, finances, stockLevel, visible, workerView } from '../domain.mjs'
+import { change, alerts, reminders, day, finances, stockLevel, visible, workerView, harvestEstimate, cropNames } from '../domain.mjs'
 
 const date = '2026-06-01'
 const add = (rows, kind, props = {}, owner = true) =>
   change(rows, { id: randomUUID(), op: 'add', data: { date, kind, ...props } }, owner)
 const cow = (i) => add([], 'cow', { name: 'Cow ' + i, status: 'Heifer', breed: 'Friesian' })
 const herd = Array.from({ length: 12 }, (_, i) => cow(i))
+test('Plot maturity uses crop and planting date across years and edits, including offline retries', () => {
+  const props = { name: 'Test plot', variety: 'Beans', planted: '2026-10-10' }
+  const plot = add([], 'plot', props)
+  assert.equal(plot.harvest, '2027-01-01')
+  assert.equal(add([], 'plot', { ...props, harvest: '2026-10-11', maturityDays: 1 }).harvest, plot.harvest)
+  assert.equal(harvestEstimate(plot).last, '2027-01-08')
+  assert.deepEqual(reminders([plot], '2026-12-21').map(x => x.date), ['2026-12-24', '2027-01-01'])
+  assert.deepEqual(reminders([plot, {kind:'harvest', plot:plot.id}]), [])
+  const amend = (data) => change([plot], { op:'amend', target:plot.id, version:0, data:{...plot,...data} }, true)
+  assert.equal(amend({ planted: '2026-10-11' }).harvest, '2027-01-02')
+  assert.equal(amend({ variety: 'French Beans' }).harvest, day(props.planted, 53))
+  assert.equal(amend({ variety: ' beans - KAT B1 ' }).harvest, day(props.planted, 63))
+  assert.equal(amend({ variety: 'Maize' }).harvest, day(props.planted, 153))
+  for (const variety of cropNames) {
+    const est = harvestEstimate({ variety, planted:'2028-01-01' })
+    assert.equal(est.crop, variety)
+    assert(est.first <= est.harvest && est.harvest <= est.last)
+  }
+  assert.equal(harvestEstimate({ ...props, planted: '2026-02-29' }), null)
+  const custom = { ...props, variety: 'Other cultivar' }
+  assert.throws(() => add([], 'plot', custom), /days to maturity/)
+  assert.throws(() => add([], 'plot', { ...custom, maturityDays: -2 }), /days to maturity/)
+  assert.equal(add([], 'plot', { ...custom, maturityDays: 70 }).harvest, day(props.planted, 70))
+})
 const milk = {
   session: 'AM',
   yields: herd.map((r) => ({ cow: r.id, litres: 5 })),

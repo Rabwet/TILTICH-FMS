@@ -1,6 +1,7 @@
 import './build.mjs'
 import { build } from 'esbuild'
 import { readFileSync, writeFileSync, copyFileSync, readdirSync } from 'node:fs'
+import { herdPhotos } from './herd-photos/index.mjs'
 const types = {
   html: 'text/html; charset=utf-8',
   css: 'text/css',
@@ -13,6 +14,8 @@ const types = {
 }
 const site = 'tiltich-online/'
 const assets = {}
+// Only the authenticated API branch can serve paths under /api/v1/.
+assets['/api/v1/herd-photos'] = herdPhotos
 assets['/phone.png'] = ['image/png', readFileSync('Tiltich-phone.png').toString('base64')]
 for (const file of readdirSync('dist')) {
   const mime = types[file.split('.').pop()]
@@ -28,7 +31,9 @@ for (const file of readdirSync('dist')) {
       'app.webmanifest',
       'farm.svg',
       'DM-Sans-LICENSE.txt',
+      'Instrument-Sans-OFL.txt',
       'dm-sans-latin-wght-normal.woff2',
+      'instrument-sans.woff2',
     ].includes(file)
   )
     continue

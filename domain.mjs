@@ -73,6 +73,62 @@ function assert(ok, message = 'Check all required fields.') {
 export const validDate = (d) =>
   typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) && day(d) === d
 export const validMonth = (m) => validDate(m + '-01')
+
+// Days after planting. Local variety guidance takes precedence over FAO Table 6.
+// See automation/README.md for the references and the meaning of planting for transplants.
+const maturity = [
+  ['Beans KAT B1', 60, 65, 'KALRO', 'kat b1', 'katb1', 'beans katb1', 'kat b1 beans'],
+  ['Beans Chelalang', 80, 90, 'KALRO', 'chelalang', 'chelalang beans'],
+  ['French beans', 49, 56, 'The Organic Farmer', 'french bean', 'green beans', 'green bean', 'snap beans'],
+  ['Beans', 75, 90, 'KALRO', 'bean', 'dry beans', 'dry bean', 'common beans', 'red beans', 'maharagwe'],
+  ['Kale', 50, 60, 'Agripack', 'kales', 'sukuma wiki', 'collards'],
+  ['Sweet corn', 80, 110, 'FAO', 'sweet maize', 'sweetcorn'],
+  ['Maize', 125, 180, 'FAO', 'grain maize', 'maize grain', 'mahindi'],
+  ['Potatoes', 105, 145, 'FAO', 'potato', 'irish potatoes', 'irish potato', 'viazi mviringo'],
+  ['Cabbage', 120, 140, 'FAO', 'cabbages'],
+  ['Carrots', 100, 150, 'FAO', 'carrot'],
+  ['Tomatoes', 135, 180, 'FAO', 'tomato'],
+  ['Spring onions', 70, 95, 'FAO', 'spring onion', 'green onions', 'green onion'],
+  ['Onions', 150, 210, 'FAO', 'onion', 'bulb onion', 'bulb onions', 'dry onions'],
+  ['Peas', 90, 100, 'FAO', 'pea', 'garden peas'],
+  ['Groundnuts', 130, 140, 'FAO', 'groundnut', 'peanuts', 'peanut'],
+  ['Soybeans', 135, 150, 'FAO', 'soybean', 'soya beans', 'soy beans'],
+  ['Spinach', 60, 100, 'FAO'],
+  ['Wheat', 120, 150, 'FAO'],
+  ['Oats', 120, 150, 'FAO'],
+  ['Barley', 120, 150, 'FAO'],
+  ['Millet', 105, 140, 'FAO'],
+  ['Sorghum', 120, 130, 'FAO'],
+  ['Rice', 90, 150, 'FAO'],
+  ['Sunflower', 125, 130, 'FAO', 'sunflowers'],
+  ['Cucumber', 105, 130, 'FAO', 'cucumbers'],
+  ['Eggplant', 130, 140, 'FAO', 'aubergine', 'brinjal'],
+  ['Peppers', 120, 210, 'FAO', 'capsicum', 'pepper', 'bell pepper'],
+  ['Melon', 120, 160, 'FAO', 'melons'],
+]
+export const cropNames = maturity.map(([name]) => name).sort()
+const normalCrop = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const cropProfiles = maturity.flatMap(([crop, min, max, source, ...aliases]) =>
+  [crop, ...aliases].map((s) => ({ key: normalCrop(s), crop, min, max, source })),
+).sort((a, b) => b.key.length - a.key.length)
+
+export function cropProfile(variety) {
+  const value = normalCrop(variety)
+  return cropProfiles.find(({ key }) => value === key || value.startsWith(key + ' '))
+}
+
+export function harvestEstimate({ variety, planted, maturityDays }) {
+  if (!validDate(planted)) return null
+  let profile = cropProfile(variety)
+  if (!profile && Number.isInteger(maturityDays) && maturityDays > 0 && maturityDays <= 3650)
+    profile = { min: maturityDays, max: maturityDays, crop: variety, source: 'Seed label' }
+  if (!profile) return null
+  const { min, max, crop, source } = profile
+  const days = Math.round((min + max) / 2)
+  const first = day(planted, min), last = day(planted, max)
+  if (!validDate(last)) return null
+  return { first, last, days, harvest: day(planted, days), min, max, crop, source }
+}
 export const numeric = (v, positive = false) =>
   typeof v === 'number' &&
   Number.isFinite(v) &&
@@ -89,7 +145,7 @@ const keys = {
   payout: 'billing centre amount method reference payment',
   hive: 'name type site strength',
   inspection: 'hive strength queen brood stores pests',
-  plot: 'name variety planted harvest',
+  plot: 'name variety planted maturityDays harvest',
   harvest: 'plot hive product sold home price homePrice',
   stock: 'name unit opening threshold cost',
   movement: 'stock direction qty',
@@ -250,10 +306,18 @@ function add(input, rows, owner) {
       ref('hive')
       need('queen', 'strength', 'brood', 'stores', 'pests')
       break
-    case 'plot':
-      need('variety', 'planted', 'harvest')
-      assert(r.harvest >= r.planted, 'Check the harvest date.')
+    case 'plot': {
+      need('variety', 'planted')
+      if (cropProfile(r.variety)) delete r.maturityDays
+      const estimate = harvestEstimate(r)
+      if (estimate) r.harvest = estimate.harvest
+      else {
+        // Preserve queued plots from older phones if the crop has no profile.
+        assert(!cropProfile(r.variety) && r.maturityDays == null && r.harvest >= r.planted,
+          'Choose a listed crop or enter the days to maturity from the seed label.')
+      }
       break
+    }
     case 'harvest':
       choice('enterprise', ['Apiary', 'Crops'])
       need('product')
@@ -294,9 +358,31 @@ function add(input, rows, owner) {
   return r
 }
 
+export const cowPhotoLimits = { front: 160000, side: 760000 }
+
+// Only a revision goes in the register. The actual images travel with the queued edit.
+function cowPhotoRefs(previous, edit) {
+  const photos = edit.cowPhotos
+  assert(photos && typeof photos === 'object' && !Array.isArray(photos), 'Choose a cow photo.')
+  const refs = { ...previous }
+  for (const [view, data] of Object.entries(photos)) {
+    assert(
+      Object.hasOwn(cowPhotoLimits, view) &&
+        typeof data === 'string' && data.length <= cowPhotoLimits[view] &&
+        /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(data),
+      'Choose a smaller, readable front or side photo.',
+    )
+    refs[view] = edit.id
+  }
+  return refs
+}
+
 // Apply the same checks to a local draft and to the authoritative SQLite transaction.
 export function change(all, m, owner) {
   const rows = visible(all)
+  if (m.cowPhotos !== undefined)
+    assert(owner && m.op === 'amend' && rows.some((r) => r.id === m.target && r.kind === 'cow'),
+      'Only owners can edit animal photos.')
   if (m.op === 'add') return { ...add(m.data, rows, owner), id: m.id }
   const r = all.find((x) => x.id === m.target && !x.void)
   assert(r, 'Record no longer available.')
@@ -317,6 +403,7 @@ export function change(all, m, owner) {
       true,
     )
     const result = { ...r, version: m.version + 1 }
+    if (m.cowPhotos !== undefined) result.photoRefs = cowPhotoRefs(r.photoRefs, m)
     for (const key of [...keys[r.kind].split(' '), 'notes']) delete result[key]
     return { ...result, ...data, date: r.date }
   }
@@ -409,8 +496,13 @@ export function reminders(rows, now = today()) {
       .at(-1)
     if (last) push(day(last, block.interval), 'Pluck ' + block.name, 'Tea', block.interval + '-day round')
   }
-  for (const p of byKind(rows, 'plot'))
-    if (!rows.some((x) => x.plot === p.id)) push(p.harvest, 'Harvest ' + p.variety, 'Crops', p.name)
+  for (const p of byKind(rows, 'plot')) {
+    if (rows.some((x) => x.plot === p.id)) continue
+    const estimate = harvestEstimate(p)
+    if (estimate && estimate.harvest === p.harvest && estimate.first < p.harvest && now <= p.harvest)
+      push(estimate.first, 'Check maturity · ' + p.name, 'Crops', p.variety)
+    push(p.harvest, 'Harvest ' + p.variety, 'Crops', p.name)
+  }
   return list.sort((a, b) => a.date.localeCompare(b.date))
 }
 

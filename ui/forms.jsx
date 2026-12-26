@@ -6,8 +6,6 @@ import {
   ArrowRight,
   ClipboardList,
   Milk,
-  Leaf,
-  Flower2,
   Sprout,
   Package,
   Wallet,
@@ -15,9 +13,9 @@ import {
   HeartPulse,
   UserRound,
   Coins,
-  NotebookPen,
   Plus,
 } from 'lucide-react'
+import { TeaShoot, Bee } from './art'
 import {
   byKind,
   round,
@@ -32,6 +30,9 @@ import {
   workerKinds,
   stockLevel,
   colonyStrengths,
+  cropNames,
+  cropProfile,
+  harvestEstimate,
 } from '../domain.mjs'
 import {
   Modal,
@@ -52,6 +53,7 @@ import {
 } from './common'
 import { api } from './store'
 import { accountErrors, EntryForm, Field } from './fields'
+import { CowPhotoFields } from './cow-photo-fields'
 
 const date = (key, title, value) => [key, title, 'date', value]
 const text = (key, title, value) => [key, title, 'text', value]
@@ -92,7 +94,7 @@ const fields = {
     text('name', 'Name or animal ID'),
     text('tag?', 'Ear tag'),
     text('breed', 'Breed'),
-    options('status', 'Status', ['Milking', 'Dry', 'Heifer', 'Calf', 'Pregnant', 'Active']),
+    options('status', 'Status', ['Milking', 'Dry', 'Heifer', 'Calf', 'Pregnant', 'Active', 'Unspecified']),
     date('birth?', 'Birth date'),
     number('lactation?', 'Lactation number'),
     text('lineage?', 'Lineage'),
@@ -154,7 +156,6 @@ const fields = {
     text('name', 'Plot or bed'),
     text('variety', 'Crop and variety'),
     date('planted', 'Planting date'),
-    date('harvest', 'Expected harvest'),
   ],
   stock: [
     text('name', 'Item name'),
@@ -204,6 +205,8 @@ const fields = {
 }
 function makeFields(kind, v, owner) {
   let list = [...(fields[kind] || [])]
+  if (kind === 'plot' && v.variety?.trim() && !cropProfile(v.variety))
+    list.push(number('maturityDays', 'Days to maturity on seed label'))
   if (v.method && v.method !== 'Cash')
     list = list.map((field) =>
       field[0] === 'reference?' ? text('reference', 'Transaction reference') : field,
@@ -251,6 +254,23 @@ function Input({ field, rows, values, update, kind }) {
       : null
   if (choices && !v && choices.length)
     attrs.value = Array.isArray(choices[0]) ? choices[0][0] : choices[0]
+  if (kind === 'plot' && key === 'variety')
+    return (
+      <div>
+        <Field label={title}>
+          <input {...attrs} type="text" list="crop-names" placeholder="Choose or type a crop" maxLength={500} />
+        </Field>
+        <datalist id="crop-names">
+          {cropNames.map((crop) => <option value={crop} key={crop} />)}
+        </datalist>
+      </div>
+    )
+  if (key === 'maturityDays')
+    return (
+      <Field label={title} hint="This crop has no preset. Enter a whole number of days.">
+        <input {...attrs} type="number" min="1" max="3650" step="1" inputMode="numeric" />
+      </Field>
+    )
   return (
     <Field label={title} optional={!attrs.required}>
       {choices ? (
@@ -274,6 +294,28 @@ function Input({ field, rows, values, update, kind }) {
         />
       )}
     </Field>
+  )
+}
+function HarvestEstimate({ plot }) {
+  const estimate = harvestEstimate({ ...plot, maturityDays: Number(plot.maturityDays) })
+  return (
+    <div className="full harvest-estimate" aria-live="polite">
+      <span>Expected harvest</span>
+      {estimate ? (
+        <>
+          <strong>{fmt(estimate.harvest)}</strong>
+          {estimate.min !== estimate.max && (
+            <span>Window · {fmt(estimate.first)} – {fmt(estimate.last)}</span>
+          )}
+          <span>{estimate.crop} · {estimate.min === estimate.max ? estimate.days :
+            estimate.min + '–' + estimate.max} days · {estimate.source}</span>
+        </>
+      ) : (
+        <span>{!plot.variety?.trim() || !plot.planted
+          ? 'Choose a crop and planting date for an estimate.'
+          : 'Enter the days to maturity for an estimate.'}</span>
+      )}
+    </div>
   )
 }
 function MilkGrid({ rows, values, update }) {
@@ -352,6 +394,8 @@ async function photoString(file) {
 }
 export function Form({ ctx, kind, initial = {} }) {
   const { rows, owner, open, store, close, notify } = ctx
+  const [drafts, setDrafts] = useState({})
+  const preparing = Object.values(drafts).some((draft) => draft?.loading)
   const [v, set] = useState({
     date: today(),
     session: new Date().getUTCHours() >= 9 && new Date().getUTCHours() < 21 ? 'PM' : 'AM',
@@ -362,7 +406,9 @@ export function Form({ ctx, kind, initial = {} }) {
   })
   const [error, fail] = useState(''),
     [busy, setBusy] = useState(false)
-  const update = (key, val) => set((old) => ({ ...old, [key]: val }))
+  const update = (key, val) => set((old) => ({
+    ...old, [key]: val, ...(kind === 'plot' && key === 'variety' ? { maturityDays: '' } : {}),
+  }))
   const list = makeFields(kind, v, owner)
   const action = {
     worker: ctx.worker ? 'Update worker login' : 'Create worker login',
@@ -374,6 +420,7 @@ export function Form({ ctx, kind, initial = {} }) {
   }[kind]
   const special = ['worker', 'price', 'settle'].includes(kind)
   const editing = initial.id && registries.includes(kind)
+  const title = editing ? 'Edit ' + (kind === 'cow' ? initial.name : kinds[kind].toLowerCase()) : titles[kind]
   if (!editing && !['worker', 'price'].includes(kind))
     list.unshift(
       date(
@@ -387,6 +434,7 @@ export function Form({ ctx, kind, initial = {} }) {
       : list.find((f) => registries.includes(f[2]) && !byKind(rows, f[2]).length)?.[2]
   const file = ['plucking', 'income', 'expense', 'payout'].includes(kind)
   async function save(form, report) {
+    if (busy || preparing) return
     fail('')
     setBusy(true)
     try {
@@ -397,6 +445,11 @@ export function Form({ ctx, kind, initial = {} }) {
         if (key === 'reference' && !val?.trim()) continue
         if (val !== null && val !== '') data[key] = type === 'number' ? Number(val) : val
       }
+      if (kind === 'plot') {
+        const estimate = harvestEstimate(data)
+        if (!estimate) throw Error('Check the crop, planting date and maturity period.')
+        data.harvest = estimate.harvest
+      }
       if (form.get('notes')?.trim()) data.notes = form.get('notes')
       if (kind === 'milk')
         data.yields = byKind(rows, 'cow')
@@ -405,9 +458,13 @@ export function Form({ ctx, kind, initial = {} }) {
       if (kind === 'worker') {
         await api('worker', data)
         await store.sync()
-      } else if (editing)
-        await store.submit({ data, op: 'amend', target: initial.id, version: initial.version || 0 })
-      else if (special) await store.submit({ ...data, op: kind, target: initial.id })
+      } else if (editing) {
+        const edit = { data, op: 'amend', target: initial.id, version: initial.version || 0 }
+        const changes = Object.entries(drafts).filter(([, draft]) => draft?.data)
+        if (changes.length)
+          edit.cowPhotos = Object.fromEntries(changes.map(([view, draft]) => [view, draft.data]))
+        await store.submit(edit)
+      } else if (special) await store.submit({ ...data, op: kind, target: initial.id })
       else {
         let photo = initial.retry?.photo
         if (form.get('photo')?.size) {
@@ -437,7 +494,7 @@ export function Form({ ctx, kind, initial = {} }) {
     }
   }
   return (
-    <Modal title={editing ? 'Edit ' + kinds[kind].toLowerCase() : titles[kind]} close={close}>
+    <Modal title={title} close={close}>
       {missing ? (
         <Empty text={'Register a ' + (missing === 'cow' ? 'cow' : missing) + ' first.'}>
           {owner && (
@@ -489,6 +546,10 @@ export function Form({ ctx, kind, initial = {} }) {
           {kind === 'expense' && (
             <p>{owner ? 'Log a paid expense.' : 'The owner will review this expense before posting.'}</p>
           )}
+          {owner && editing && kind === 'cow' && (
+            <CowPhotoFields originals={ctx.herdPhotos[initial.id]} drafts={drafts}
+              setDrafts={setDrafts} busy={busy} />
+          )}
           <div className="formgrid">
             {list.map((field, i) => (
               <React.Fragment key={field[0]}>
@@ -496,6 +557,7 @@ export function Form({ ctx, kind, initial = {} }) {
                 {kind === 'milk' && i === 1 && <MilkGrid {...{ rows, values: v, update }} />}
               </React.Fragment>
             ))}
+            {kind === 'plot' && <HarvestEstimate plot={v} />}
             {!special && (
               <Field className="full" label="Notes" optional>
                 <textarea name="notes" maxLength="500" defaultValue={initial.notes} />
@@ -525,7 +587,7 @@ export function Form({ ctx, kind, initial = {} }) {
                 Cancel
               </button>
             )}
-            <button type="submit" className="primary" disabled={busy}>
+            <button type="submit" className="primary" disabled={busy || preparing}>
               <Check size={17} />
               {action || (kind === 'milk' ? 'Save session' : 'Save')}
             </button>
@@ -537,8 +599,8 @@ export function Form({ ctx, kind, initial = {} }) {
 }
 const quick = [
   ['milk', Milk],
-  ['plucking', Leaf],
-  ['inspection', Flower2],
+  ['plucking', TeaShoot],
+  ['inspection', Bee],
   ['harvest', Sprout],
   ['event', HeartPulse],
   ['task', CalendarPlus],
@@ -546,7 +608,7 @@ const quick = [
   ['income', Coins],
   ['movement', Package],
   ['labour', UserRound],
-  ['payout', NotebookPen],
+  ['payout', TeaShoot],
   ['draft', ClipboardList],
 ]
 export function Quick({ ctx }) {
@@ -565,6 +627,8 @@ export function Quick({ ctx }) {
 }
 export function Detail({ ctx, item: r }) {
   const { rows, open, close, owner, submit } = ctx
+  const side = r.kind === 'cow' && ctx.herdPhotos[r.id]?.side
+  const estimated = r.kind === 'plot' && harvestEstimate(r)?.harvest === r.harvest
   const [photo, set] = useState(''),
     [confirm, ask] = useState(false)
   const related = order(
@@ -575,6 +639,8 @@ export function Detail({ ctx, item: r }) {
     ),
   )
   const labels = {
+    harvest: 'Expected harvest',
+    maturityDays: 'Days to maturity',
     kg: 'Weight (kg)',
     price: 'Unit price (KES)',
     fee: 'Fee (KES)',
@@ -591,20 +657,34 @@ export function Detail({ ctx, item: r }) {
     cost: 'Unit cost (KES)',
     id: 'Record ID',
   }
+  const fields = Object.entries(r).filter(
+    ([k, x]) =>
+      x != null && !(estimated && k === 'harvest') &&
+      !['photo', 'photoRefs', 'name', 'kind', 'rates', 'yields', 'imported', 'day'].includes(k),
+  )
+  // Long notes and registration metadata should not cover the animal.
+  const belowPhoto = ([k]) =>
+    side && (['notes', 'lineage', 'submittedBy', 'uploadedAt', 'author', 'version'].includes(k) ||
+      (k === 'id' && !r.imported))
+  const extra = fields.filter(belowPhoto)
+  function detail([k, x]) {
+    let value = registries.includes(k) ? named(rows, x) : String(x)
+    if (r.kind === 'cow' && k === 'uploadedAt') value = new Date(x).toLocaleString('en-KE')
+    return (
+      <React.Fragment key={k}>
+        <dt>{labels[k] || k.replace(/[A-Z]/g, (s) => ' ' + s.toLowerCase())}</dt>
+        <dd>{value}</dd>
+      </React.Fragment>
+    )
+  }
   return (
     <Modal title={label(r, rows)} close={close}>
-      <dl>
-        {Object.entries(r)
-          .filter(
-            ([k, x]) =>
-              x != null && !['photo', 'name', 'kind', 'rates', 'yields', 'imported', 'day'].includes(k),
-          )
-          .map(([k, x]) => (
-            <React.Fragment key={k}>
-              <dt>{labels[k] || k.replace(/[A-Z]/g, (s) => ' ' + s.toLowerCase())}</dt>
-              <dd>{registries.includes(k) ? named(rows, x) : String(x)}</dd>
-            </React.Fragment>
-          ))}
+      {estimated && <HarvestEstimate plot={r} />}
+      <dl
+        className={side ? 'cow-details' : undefined}
+        style={side ? { '--cow-photo': `url("${side}")` } : undefined}
+      >
+        {fields.filter((field) => !belowPhoto(field)).map(detail)}
         {r.kind === 'stock' && (
           <>
             <dt>Available</dt>
@@ -620,6 +700,7 @@ export function Detail({ ctx, item: r }) {
           </React.Fragment>
         ))}
       </dl>
+      {extra.length > 0 && <dl className="cow-additional">{extra.map(detail)}</dl>}
       {r.imported && <p>Imported from the farm workbook.</p>}
       {r.photo &&
         (photo.startsWith('data:') ? (

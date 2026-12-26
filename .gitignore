@@ -13,3 +13,10 @@ tiltich-release*.tar.gz
 supabase/.build/
 supabase/.temp/
 automation/private/
+.taste-skill/
+
+# Original farm photos, animal IDs and the two compiled files that embed them.
+/herd-photos/*
+!/herd-photos/index.mjs
+/tiltich-online/src/assets.json
+/tiltich-online/worker/index.js

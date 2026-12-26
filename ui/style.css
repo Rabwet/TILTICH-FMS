@@ -1024,6 +1024,20 @@ form p {
 .full {
   grid-column: 1/-1;
 }
+.harvest-estimate {
+  display: grid;
+  gap: 5px;
+  padding: 14px 16px;
+  background: var(--bg);
+  border-left: 3px solid var(--green);
+  color: var(--deep);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.harvest-estimate strong {
+  font-size: 1.15rem;
+}
 form label {
   font-weight: 550;
   font-size: 13px;

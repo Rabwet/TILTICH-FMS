@@ -27,6 +27,7 @@ import {
   named,
 } from './common'
 import { Illustration } from './art'
+import { Weather } from './weather'
 
 const palette = ['#1c6547', '#90b95f', '#eeb863', '#85b5c4', '#ba90a7', '#909b88']
 const costs = (rows, m) => inMonth(rows, m).filter((x) => x.kind === 'expense' || x.kind === 'labour')
@@ -70,15 +71,15 @@ function Metrics({ ctx, litres }) {
             <span>{title}</span>
             <div>
               {i === 2 && v != null && <em>KES </em>}
-              {num(v)} <em>{[litres ? 'L' : 'kg', 'kg', '', 'animals'][i]}</em>
+              {num(v)} <em>{v == null ? '' : [litres ? 'L' : 'kg', 'kg', '', v === 1 ? 'animal' : 'animals'][i]}</em>
             </div>
             <small>
               {i === 3 ? (
-                'Registered animals'
+                'Currently registered'
               ) : v == null ? (
                 'No entries'
               ) : !p ? (
-                'No prior data'
+                (p === 0 ? 'Zero in ' : 'No data in ') + fmt(shift(m,-1), {month:'short'})
               ) : (
                 <>
                   <b className={up === (i === 2) ? 'negative' : ''}>
@@ -142,6 +143,7 @@ function Chart({ ctx, litres, setLitres }) {
     return parts
   }
   const h = hover == null ? null : Math.min(count - 1, hover)
+  const describe = (v) => v == null ? 'No entry' : num(v) + ' ' + unit
   return (
     <Panel
       title="Milk production"
@@ -175,9 +177,24 @@ function Chart({ ctx, litres, setLitres }) {
             : ''}
         </span>
       </div>
-      {present.length || compare ? (
+      {present.length || (compare && before.some(v => v != null)) ? (
         <div
           className="plot"
+          role="slider"
+          tabIndex={0}
+          aria-label="Milk production by day"
+          aria-valuemin={1}
+          aria-valuemax={count}
+          aria-valuenow={(h ?? 0)+1}
+          aria-valuetext={'Day '+((h ?? 0)+1)+', '+describe(points[h ?? 0])+(compare?', previous month '+describe(before[h ?? 0]):'')}
+          onFocus={()=>setHover(0)}
+          onBlur={()=>setHover(null)}
+          onKeyDown={e=>{
+            const moves = {ArrowLeft:-1,ArrowRight:1,ArrowUp:1,ArrowDown:-1,Home:-count,End:count}
+            if(!Object.hasOwn(moves,e.key)) return
+            e.preventDefault()
+            setHover(Math.max(0,Math.min(count-1,(h ?? 0)+moves[e.key])))
+          }}
           onPointerLeave={() => setHover(null)}
           onPointerMove={(e) => {
             const b = e.currentTarget.getBoundingClientRect()
@@ -219,10 +236,10 @@ function Chart({ ctx, litres, setLitres }) {
           {h != null && (
             <div className="cross" style={{ left: x(h) / 6 + '%' }}>
               <div className={'tip ' + (h > count * 0.65 ? 'flip' : '')}>
-                {h + 1} {fmt(m, { month: 'short' })} · {num(points[h])} {unit}
+                {h + 1} {fmt(m, { month: 'short' })} · {describe(points[h])}
                 {compare && (
                   <div>
-                    Prior · {num(before[h])} {unit}
+                    Prior · {describe(before[h])}
                   </div>
                 )}
               </div>
@@ -365,16 +382,17 @@ export function Overview({ ctx }) {
   return (
     <>
       <PageTitle ctx={ctx} title="Farm overview" monthly action="quick" />
+      <Weather ctx={ctx} />
       <Metrics ctx={ctx} litres={litres} />
       <div className="board">
         <Chart ctx={ctx} litres={litres} setLitres={set} />
-        <Breakdown ctx={ctx} />
+        <Panel cls="next-work" title="Upcoming" action={<More onClick={() => ctx.go('Tasks')} />}>
+          <Calendar ctx={ctx} limit={4} />
+        </Panel>
         <Panel title="Recent activity" action={<More onClick={() => ctx.go('Records')} />}>
           <Records ctx={ctx} short items={items.slice(0, 5)} />
         </Panel>
-        <Panel title="Upcoming" action={<More onClick={() => ctx.go('Tasks')} />}>
-          <Calendar ctx={ctx} limit={4} />
-        </Panel>
+        <Breakdown ctx={ctx} />
       </div>
     </>
   )

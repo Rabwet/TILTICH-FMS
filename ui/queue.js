@@ -19,6 +19,8 @@ export async function local(key, value) {
 export const actor = (s) => s?.actor || s?.role
 export const key = (s) => 'queue-' + actor(s)
 export const pending = async (s) => (await local(key(s))) || []
+export const cowPhotoKey = (id, view) => 'cow-photo/' + id + '/' + view
+export const clearCowPhotos = () => local(IDBKeyRange.bound('cow-photo/', 'cow-photo/\uffff'), null)
 let serialized = Promise.resolve()
 export const lock = (fn) => {
   if (navigator.locks) return navigator.locks.request('tiltich-write', fn)
@@ -30,7 +32,7 @@ export async function api(route, body, code) {
   const access = code ?? (await local('device'))
   const headers = access ? { 'X-Tiltich-Access': access } : {}
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), body?.photo ? 60000 : 15000)
+  const timer = setTimeout(() => ctrl.abort(), body?.photo || body?.cowPhotos ? 60000 : 15000)
   try {
     const resp = await fetch('/api/v1/' + route, {
       ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
@@ -98,6 +100,9 @@ export async function drain(state) {
       if (actor(latest) !== actor(state)) throw Error('Session changed.')
       const q = await pending(state)
       if (!q.find((r) => r.id === m.id)) return
+      // A full device cache must not prevent acknowledging a successful upload.
+      for (const [view, data] of Object.entries(m.cowPhotos || {}))
+        await local(cowPhotoKey(m.target, view), { version: m.id, data }).catch(() => {})
       // The revision remains unchanged until we fetch the authoritative version.
       await local('state', { ...latest, rows: project(latest, [m]) })
       await local(

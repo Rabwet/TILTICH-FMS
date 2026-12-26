@@ -11,11 +11,22 @@ select * from farm_ops.routines;
 select slot,id,name from public.worker_passes order by slot;
 select topic,enabled,last_requested from farm_ops.dispatch order by topic;
 select id,b->>'name' as plot,b->>'variety' as variety,b->>'kind' as type from farm_ops.live where b->>'kind' in ('plot','block');
+select name,kind,status,observed_at at time zone 'Africa/Nairobi' as weather_time_eat,
+       fetched_at at time zone 'Africa/Nairobi' as received_eat,conditions,forecast,source
+from farm_ops.weather_now order by name;
 select r.status,r.start_time,r.end_time,r.return_message from cron.job_run_details r join cron.job j on j.jobid=r.jobid where j.jobname='tiltich-records' order by r.start_time desc limit 10;
 
 -- EXAMPLES ONLY. Select a single example after replacing the placeholders and removing its leading comments.
 -- Use a different stable request key for each new request. Repeating a key is harmless.
 -- Never put a password or provider token into this file.
+
+-- Register privately in SQL Editor after permission to send this point to Open-Meteo.
+-- Use a farm record ID for a linked block or plot. Use null for an independent farm.
+-- New locations use the free non-commercial service without a key.
+-- insert into farm_ops.weather_sites(name,kind,target,latitude,longitude,enabled)
+-- values ('Site name','block','replace-with-farm-record-id',<latitude>,<longitude>,true);
+-- select farm_ops.weather_tick();
+-- update farm_ops.weather_sites set enabled=false where id='<site-uuid>';
 
 -- Owner task request. Use the actual worker slot. A draft still needs owner approval.
 -- select farm_ops.request_task('unique-request-key','Check the irrigation line','Crops',(now() at time zone 'Africa/Nairobi')::date,1,'Record leaks and report the gauge reading.');

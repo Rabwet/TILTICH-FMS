@@ -8,9 +8,7 @@ import {
   LogOut,
   LayoutDashboard,
   Milk,
-  Leaf,
   Sprout,
-  Flower2,
   ClipboardList,
   Package,
   BookOpen,
@@ -44,7 +42,8 @@ import {
   day,
 } from '../domain.mjs'
 import { farmStore } from './store'
-import { Brand, Hills } from './art'
+import { useHerdPhotos } from './herd-photos'
+import { Brand, Hills, Valley, TeaShoot, Bee } from './art'
 import { Modal, Panel, Empty, More, Records, Filter, order, titles, fmt } from './common'
 import { Form, Detail, Quick } from './forms'
 import { Content } from './pages'
@@ -52,6 +51,7 @@ import { Overview, Calendar } from './dashboard'
 import { CloudSignIn } from './signin'
 import { accountErrors, EntryForm, Field } from './fields'
 import './style.css'
+import './workspace.css'
 
 function Login({ account, store }) {
   const [error, fail] = useState(account.error || ''),
@@ -71,20 +71,10 @@ function Login({ account, store }) {
   }
   return (
     <div className="login">
-      <div className="welcome">
+      <div className="welcome" data-drawn="">
         <Brand />
-        <div>
-          <h1>
-            Tiltich
-            <br />
-            Smart Farm
-          </h1>
-          <span>
-            <MapPin size={18} />
-            Olenguruone, Kenya
-          </span>
-        </div>
-        <Hills />
+        <Valley />
+        <span className="farm-place"><MapPin size={17} />Olenguruone, Kenya</span>
       </div>
       {account.cloud ? (
         <CloudSignIn account={account} store={store} />
@@ -163,8 +153,8 @@ const sections = [
     'Enterprises',
     [
       ['Dairy', Milk],
-      ['Tea', Leaf],
-      ['Apiary', Flower2],
+      ['Tea', TeaShoot],
+      ['Apiary', Bee],
       ['Crops', Sprout],
     ],
   ],
@@ -199,19 +189,35 @@ const workerPages = [
   'Settings',
 ]
 function Sidebar({ ctx, menu, hide }) {
+  const drawer = useRef(null)
+  useEffect(() => {
+    if (!menu) return
+    const launcher = document.activeElement
+    drawer.current.querySelector('button').focus()
+    const desktop = matchMedia('(min-width: 961px)')
+    const hideDrawer = () => hide()
+    desktop.addEventListener('change', hideDrawer)
+    return () => {
+      desktop.removeEventListener('change', hideDrawer)
+      requestAnimationFrame(() => {
+        const button = launcher?.isConnected ? launcher : document.querySelector('.topbar .mobile')
+        button?.focus({preventScroll:true})
+      })
+    }
+  }, [menu])
   return (
     <>
       {menu && <button className="shade" onClick={hide} aria-label="Close menu" />}
-      <aside className={menu ? 'show' : ''}>
+      <aside ref={drawer} className={menu ? 'show' : ''} aria-label="Farm navigation">
         <div className="brandbar">
           <Brand />
-          <button className="icon mobile" onClick={hide}>
+          <button className="icon mobile" aria-label="Close navigation" onClick={hide}>
             <X />
           </button>
         </div>
         <div className="nav-area">
           {sections.map(([group, list]) => (
-            <nav key={group}>
+            <nav key={group} aria-label={group || 'Farm'}>
               {group && <h4>{group}</h4>}
               {list
                 .filter(([key]) => (ctx.owner ? key !== 'Field' : workerPages.includes(key)))
@@ -232,7 +238,7 @@ function Sidebar({ ctx, menu, hide }) {
           ))}
         </div>
         <Hills />
-        <button className="settings" onClick={() => ctx.go('Settings')}>
+        <button className="settings" aria-current={ctx.page === 'Settings' ? 'page' : undefined} onClick={() => ctx.go('Settings')}>
           <Settings size={19} />
           Settings
         </button>
@@ -252,6 +258,7 @@ function Header({ ctx, showMenu }) {
         Olenguruone, Kenya
       </span>
       <b className="mobile">Tiltich</b>
+      <span className="today-label">{fmt(today(), {weekday:'long', day:'numeric', month:'long'})}</span>
       <div className="right">
         <button
           aria-label="Sync status"
@@ -293,12 +300,29 @@ function Header({ ctx, showMenu }) {
           </span>
           <span>
             {ctx.name}
-            <small>Farm {ctx.role.toLowerCase()}</small>
+            {ctx.name.toLowerCase() !== 'farm ' + ctx.role.toLowerCase() &&
+              <small>Farm {ctx.role.toLowerCase()}</small>}
           </span>
           <ChevronDown size={16} />
         </button>
       </div>
     </div>
+  )
+}
+function PhoneNav({ ctx, showMenu }) {
+  const home = ctx.owner ? 'Overview' : 'Field'
+  return (
+    <nav className="phone-nav" aria-label="Quick navigation">
+      {[[home,'Home',LayoutDashboard], ['Tasks','Tasks',ClipboardList], ['quick','Log',Plus],
+        ['Records','Records',BookOpen], ['menu','More',Menu]].map(([key,label,Icon]) => (
+        <button key={key} className={key === 'quick' ? 'log-button' : ''}
+          aria-current={key === ctx.page ? 'page' : undefined}
+          aria-label={key === 'quick' ? 'Quick log' : label}
+          onClick={() => key === 'menu' ? showMenu() : key === 'quick' ? ctx.open('quick') : ctx.go(key)}>
+          <Icon size={20} />{label}
+        </button>
+      ))}
+    </nav>
   )
 }
 function Overlay({ ctx, modal }) {
@@ -428,6 +452,7 @@ function Overlay({ ctx, modal }) {
 }
 
 function Dashboard({ account, store }) {
+  const herdPhotos = useHerdPhotos(account)
   const owner = account.role === 'Owner',
     home = owner ? 'Overview' : 'Field'
   const rows = visible(account.rows),
@@ -476,8 +501,9 @@ function Dashboard({ account, store }) {
     }
     const keys = (e) => {
       if (e.key === 'Escape') show(false)
-      if (e.key === 'k' && e.ctrlKey) {
+      if (e.key === 'k' && (e.ctrlKey || e.metaKey) && !document.querySelector('dialog[open]')) {
         e.preventDefault()
+        show(false)
         open('search')
       }
     }
@@ -504,6 +530,7 @@ function Dashboard({ account, store }) {
     })
   const ctx = {
     ...account,
+    herdPhotos,
     owner,
     store,
     rows,
@@ -524,7 +551,7 @@ function Dashboard({ account, store }) {
   return (
     <div className="app">
       <Sidebar ctx={ctx} menu={menu} hide={() => show(false)} />
-      <main>
+      <main inert={menu}>
         <Header ctx={ctx} showMenu={() => show(true)} />
         <div className="body">
           {!account.cloud && (
@@ -546,9 +573,10 @@ function Dashboard({ account, store }) {
               <ChevronRight size={16} />
             </button>
           )}
-          {page === 'Overview' ? <Overview ctx={ctx} key={month} /> : <Content ctx={ctx} key={page} />}
+          {page === 'Overview' ? <Overview ctx={ctx} /> : <Content ctx={ctx} key={page} />}
         </div>
       </main>
+      {!menu && <PhoneNav ctx={ctx} showMenu={() => show(true)} />}
       {modal && <Overlay key={modal.kind + (modal.item?.id || '')} ctx={ctx} modal={modal} />}
       {toast && (
         <div role="status" className="toast">

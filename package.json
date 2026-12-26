@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "start": "node server.mjs",
-    "build": "node build.mjs",
+    "build": "node build-cloud.mjs",
+    "pretest": "node -e \"if (!require('node:fs').existsSync('tiltich-online/src/assets.json')) import('./build-cloud.mjs')\"",
     "test": "node --test --test-isolation=none tests/*.test.mjs"
   },
   "engines": {

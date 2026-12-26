@@ -9,6 +9,7 @@ const shell = [
   '/icon-512.png',
   '/app.webmanifest',
   '/dm-sans-latin-wght-normal.woff2',
+  '/instrument-sans.woff2',
 ]
 self.addEventListener('install', (e) =>
   e.waitUntil(

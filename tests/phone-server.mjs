@@ -22,6 +22,7 @@ for (const [idx, r] of [
   )
 const files = new Map()
 async function db(op, p = {}) {
+  if (op === 'weather') return []
   if (op === 'put') {
     files.set(p.path, 'data:image/' + p.path.split('.').pop() + ';base64,' + p.bytes)
     return { ok: true }

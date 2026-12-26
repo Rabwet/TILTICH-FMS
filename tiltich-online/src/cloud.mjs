@@ -1,4 +1,4 @@
-import { change, workerView } from './domain.mjs'
+import { change, cowPhotoLimits, workerView } from './domain.mjs'
 import assets from './assets.json' with { type: 'json' }
 import { base, publishable } from './config.mjs'
 const encoder = new TextEncoder()
@@ -82,6 +82,11 @@ async function verifier(env, body) {
     verifier: Array.from(new Uint8Array(mac), (n) => n.toString(16).padStart(2, '0')).join(''),
   }
 }
+// Derive a separate object key for each photo and edit. Clients never supply storage paths.
+async function cowPhotoPath(version, view) {
+  if (!uuid(version) || !Object.hasOwn(cowPhotoLimits, view)) deny(404, 'Photo unavailable.')
+  return version + '/' + await digest('tiltich:herd:' + version + ':' + view) + '.jpeg'
+}
 async function sync(db, m, user, session) {
   const { actor, role, name } = user
   if (m.role !== role || m.actor !== actor) deny(403, 'Reconnect with the account that logged this entry.')
@@ -91,7 +96,7 @@ async function sync(db, m, user, session) {
     !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(m.id)
   )
     deny(400, 'Invalid activity ID.')
-  const { photo, ...rest } = m
+  const { photo, cowPhotos, ...rest } = m
   if (JSON.stringify(rest).length > 65000) deny(413, 'Activity too large.')
   for (let attempt = 0; attempt < 4; attempt++) {
     const { seen, rev, rows } = await db('read', { id: m.id })
@@ -130,6 +135,13 @@ async function sync(db, m, user, session) {
         if (!put.ok) deny(503, 'Receipt upload interrupted.')
       }
       row.photo = true
+    }
+    if (!attempt && cowPhotos) {
+      for (const [view, data] of Object.entries(cowPhotos)) {
+        const path = await cowPhotoPath(m.id, view)
+        const put = await db('put', { path, bytes: data.split(',')[1] })
+        if (!put.ok) deny(503, 'Animal photo upload interrupted.')
+      }
     }
     const result = await db('append', { id: m.id, actor, rev, row, path, ...session })
     if (result.expired) deny(401, 'Sign in again to sync.')
@@ -193,6 +205,11 @@ async function route(request, env, db, getAccount) {
       wrongAccount: !user.role && !!request.headers.get('oai-authenticated-user-id'),
     })
   if (!user.role) deny(401, 'Please sign in to sync this device.')
+  if (op === 'herd-photos' && request.method === 'GET') return send(assets[path])
+  if (op === 'herd-photo' && request.method === 'GET') {
+    const key = await cowPhotoPath(url.searchParams.get('version'), url.searchParams.get('view'))
+    return send(await db('get', { path: key }))
+  }
   const owner = user.role === 'Owner'
   if (op === 'state' && !post) {
     const since = url.searchParams.get('actor') === user.actor ? url.searchParams.get('since') : null
@@ -220,6 +237,11 @@ async function route(request, env, db, getAccount) {
     return send({})
   }
   if (!owner) deny(403, 'Owner access required.')
+  if (op === 'weather' && !post) {
+    const sites = await db('weather')
+    return send(sites.map(({ name, target, kind, status, observed_at, conditions, forecast }) =>
+      ({ name, target, kind, status, observed_at, conditions, forecast })))
+  }
   if (op === 'worker' && post) {
     const body = await loadBody(request)
     let input

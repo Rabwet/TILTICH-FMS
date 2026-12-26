@@ -1,4 +1,5 @@
 import { change, today, day, round } from '../../../domain.mjs'
+import { refreshWeather, weatherAdvice } from './weather.mjs'
 const text = (x, max = 120) =>
   typeof x === 'string' && x.trim() && x.length <= max && !/[\u0000-\u001f]/.test(x)
 const validMoney = (x) => Number.isFinite(x) && x >= 0 && x <= 1e9 && round(x) === x
@@ -439,7 +440,16 @@ export function operations(env, fetcher = fetch) {
         if (p.date !== today()) return await finish('done', { skipped: 'Past reporting day' })
         let forecast = null
         const plan = j.plan
+        let registered = false
+        try {
+          const [site] = await rpc('current', { target: item.id }, 'tiltich_weather')
+          registered = Boolean(site)
+          forecast = weatherAdvice(site, p.date)
+        } catch {
+          // Crop advice remains available during a weather outage.
+        }
         if (
+          !registered &&
           env('WEATHER_ENABLED') === 'true' &&
           Number.isFinite(plan?.latitude) &&
           Number.isFinite(plan?.longitude)
@@ -714,6 +724,10 @@ export async function endpoint(req, env, fetcher = fetch) {
       return reply(status, status.error ? 422 : 200)
     }
     if (!operator) return reply({}, 403)
+    if (topic === 'weather') {
+      if (!machine) return reply({}, 403)
+      return reply(await refreshWeather(rpc, env, fetcher))
+    }
     if (['refresh', 'herd', 'accounting'].includes(topic))
       return reply({ state: 'updated', ...(await rpc('refresh')) })
     const needs = {

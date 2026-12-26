@@ -3,7 +3,6 @@ import { AccessPanel } from './phones'
 import {
   Plus,
   ChevronRight,
-  Leaf,
   Milk,
   Package,
   CalendarDays,
@@ -30,6 +29,7 @@ import {
   colonyStrengths,
   enterprises,
   workerKinds,
+  harvestEstimate,
 } from '../domain.mjs'
 import {
   PageTitle,
@@ -54,6 +54,7 @@ import {
 } from './common'
 import { Calendar } from './dashboard'
 import { Quick } from './forms'
+import { Weather } from './weather'
 
 const groups = {
   Dairy: { Herd: 'cow', Sessions: 'milk', 'Milk history': 'weight', 'Breeding & health': 'event' },
@@ -160,12 +161,14 @@ function matchesHive(hive, key) {
 }
 export function Group({ ctx }) {
   const { rows, go, page, open, month, owner } = ctx
-  const [q, set] = useState('')
+  const [queries, updateQueries] = useState({})
   const [hiveFilter, setHiveFilter] = useState('All')
   const config = groups[page]
   const tabs = Object.keys(config).filter((t) => owner || !['weight', 'payout'].includes(config[t]))
   const tab = tabs.includes(ctx.tab) ? ctx.tab : tabs[0],
     kind = config[tab]
+  const q = queries[tab] || ''
+  const set = value => updateQueries(prev => ({...prev, [tab]:value}))
   const monthly = ['weight', 'milk', 'plucking', 'expense', 'income', 'labour', 'payout'].includes(kind)
   let list = byKind(rows, kind)
   if (kind === 'hive') list.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
@@ -197,7 +200,7 @@ export function Group({ ctx }) {
     Tasks: 'task',
   }[page]
   const add = (k) => open(k, k === 'harvest' ? { enterprise: page } : undefined)
-  const total = sum(list, (r) => r.kg)
+  const total = sum(shown, (r) => r.kg)
   const io = kind === 'income' || kind === 'expense'
   return (
     <>
@@ -216,22 +219,20 @@ export function Group({ ctx }) {
         </button>
       </PageTitle>
       {tabs.length > 1 && (
-        <nav className="tabs">
+        <nav className="tabs" aria-label={(headings[page] || page)+' views'}>
           {tabs.map((t) => (
             <button
               key={t}
+              aria-current={t === tab ? 'page' : undefined}
               className={t === tab ? 'selected' : ''}
-              onClick={() => {
-                set('')
-                setHiveFilter('All')
-                go(page, t)
-              }}
+              onClick={() => go(page, t)}
             >
               {t}
             </button>
           ))}
         </nav>
       )}
+      {(page === 'Crops' || page === 'Tea') && <Weather ctx={ctx} kind={page === 'Tea' ? 'block' : 'plot'} />}
       {tab === 'Upcoming' ? (
         <Panel title="Schedule" action={<More text="Suggest a task" onClick={() => open('draft')} />}>
           <Calendar ctx={ctx} />
@@ -252,12 +253,12 @@ export function Group({ ctx }) {
           {kind === 'weight' && (
             <Stats
               data={[
-                ['Days recorded', list.length],
+                ['Days recorded', shown.length],
                 ['Herd total (kg)', num(total)],
-                ['Daily average (kg)', list.length ? num(round(total / list.length)) : '—'],
+                ['Daily average (kg)', shown.length ? num(round(total / shown.length)) : '—'],
                 [
                   'Statement value',
-                  list.some((r) => r.price) ? kes(sum(list, (r) => r.price * r.kg)) : 'No verified price',
+                  shown.some((r) => r.price) ? kes(sum(shown, (r) => r.price * r.kg)) : 'No verified price',
                 ],
               ]}
             />
@@ -265,10 +266,10 @@ export function Group({ ctx }) {
           {io && (
             <Stats
               data={[
-                ['Recorded by billing month', kes(sum(list, (r) => r.amount))],
-                ['Entries', list.length],
-                ['Paid entries', list.filter((r) => r.status === 'Paid').length],
-                ['Amount missing', list.filter((r) => r.amount == null).length],
+                [q ? 'Matching amount' : 'Recorded by billing month', kes(sum(shown, (r) => r.amount))],
+                ['Entries', shown.length],
+                ['Paid entries', shown.filter((r) => r.status === 'Paid').length],
+                ['Amount missing', shown.filter((r) => r.amount == null).length],
               ]}
             />
           )}
@@ -294,18 +295,39 @@ export function Group({ ctx }) {
                   )}
               </Empty>
             ) : registries.includes(kind) ? (
-              <div className="registry">
+              <div className={'registry ' + (kind === 'plot' ? 'plots' : '')}>
                 {shown.map((r) => {
-                  const stock = kind === 'stock',
+                  if (kind === 'plot') {
+                    const estimate = harvestEstimate(r)
+                    const progress = Math.max(0,Math.min(100,
+                      (Date.parse(today())-Date.parse(r.planted))/Math.max(86400000,Date.parse(r.harvest)-Date.parse(r.planted))*100))
+                    const harvested = rows.some(entry=>entry.kind==='harvest' && entry.plot===r.id)
+                    return (
+                      <button key={r.id} onClick={() => open('detail',r)} className="plot-row">
+                        <span className="crop-name"><b>{r.name}</b><small>{r.variety}</small></span>
+                        <span className="crop-dates">
+                          <span><small>Planted</small>{fmt(r.planted)}</span>
+                          <span><small>Expected harvest</small>{fmt(r.harvest)}</span>
+                          <span className="season" aria-hidden="true"><i style={{width:progress+'%'}} /></span>
+                          <small>{harvested ? 'Harvest recorded' : estimate?.harvest === r.harvest && estimate.first !== estimate.last ?
+                            'Harvest window · '+fmt(estimate.first)+' – '+fmt(estimate.last) : 'Estimated from planting date'}</small>
+                        </span>
+                        <ChevronRight size={18} />
+                      </button>
+                    )
+                  }
+                  const cow = kind === 'cow',
+                    stock = kind === 'stock',
                     level = stock ? stockLevel(rows, r) : null
+                  const pendingDetails = cow && r.breed === 'Unspecified' && r.status === 'Unspecified'
                   const details = {
-                    cow: [r.breed, r.tag || r.id],
+                    cow: pendingDetails ? ['Details pending', r.tag] : [r.breed, r.tag || r.id],
                     hive: [r.type, r.site],
                     block: [r.variety, r.acres ? r.acres + ' acres' : r.bushes + ' bushes'],
-                    plot: [r.variety, fmt(r.harvest)],
                     stock: [num(level) + ' ' + r.unit, 'Reorder at ' + r.threshold],
                     contact: [r.role, r.phone],
                   }[kind]
+                  const portrait = cow && ctx.herdPhotos[r.id]?.front
                   const stat =
                     kind === 'hive'
                       ? r.strength || hiveStatus(r)
@@ -313,12 +335,21 @@ export function Group({ ctx }) {
                         ? 'Low stock'
                         : r.status || r.strength || ''
                   return (
-                    <button key={r.id} onClick={() => open('detail', r)}>
+                    <button
+                      key={r.id}
+                      className={cow ? 'cow-row' : undefined}
+                      onClick={() => open('detail', r)}
+                    >
+                      {cow && (
+                        <span className="cow-portrait" aria-hidden="true">
+                          {portrait && <img src={portrait} alt="" />}
+                        </span>
+                      )}
                       <span className="stretch">
                         <b>{r.name}</b>
                         <small>{details.filter(Boolean).join(' · ')}</small>
                       </span>
-                      {stat && (
+                      {stat && !pendingDetails && (
                         <span
                           className={
                             'tag ' +
@@ -471,7 +502,7 @@ export function AllRecords({ ctx }) {
         Object.values(x).join(' ').toLowerCase().includes(search.toLowerCase()),
     ),
   )
-  const keys = [...new Set(list.flatMap((x) => Object.keys(x)))]
+  const keys = [...new Set(list.flatMap((x) => Object.keys(x)))].filter((key) => key !== 'photoRefs')
   const table = [
     keys,
     ...list.map((r) =>

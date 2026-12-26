@@ -47,6 +47,10 @@ See [Provider setup](SUPABASE.md) for account approval, email, Google and SMS co
 
 ## Development
 
+Run `npm ci` and `npm run build` in the repository root before using the hosted worker. The build generates `tiltich-online/src/assets.json` and `tiltich-online/worker/index.js`. Both files can contain private photos and stay out of Git.
+
+A clean checkout starts with blank herd photos and supports uploads in **Edit details**. To include the original photos in a private deployment, restore the private `herd-photos/animals.json` and WebP files locally before building. The JSON maps each permanent animal ID to a filename stem, for example `{"example-id":"example"}` uses `example-front.webp` and `example-side.webp`. Keep the mapping, images and compiled worker in private storage. Check that the expected photos are present before publishing a farm build.
+
 Run `node build-cloud.mjs` from the project root to regenerate the hosted worker and local build. The deployment checkout is `tiltich-online`. Publish via the Sites workflow, keeping the same project ID and DB binding. Run `node tests/phone-server.mjs` for a disposable PostgreSQL fixture, then run `node tests/registration.mjs` and `node tests/cloud.mjs` with Playwright available. Never use live accounts or internet endpoints for fixture writes. The local development server below uses the original database.
 
 `ui/` contains the React interface and service worker. `domain.mjs` provides shared validation, reminders and reporting. `server.mjs` implements the local API and SQLite transactions. `build.mjs` bundles scripts, styles, icons and the DM Sans font locally. Rebuild after changing source. Reload once more if the previous service worker still controls the open tab.
