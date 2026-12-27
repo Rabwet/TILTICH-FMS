@@ -321,7 +321,7 @@ export function Group({ ctx }) {
                     level = stock ? stockLevel(rows, r) : null
                   const pendingDetails = cow && r.breed === 'Unspecified' && r.status === 'Unspecified'
                   const details = {
-                    cow: pendingDetails ? ['Details pending', r.tag] : [r.breed, r.tag || r.id],
+                    cow: [r.breed],
                     hive: [r.type, r.site],
                     block: [r.variety, r.acres ? r.acres + ' acres' : r.bushes + ' bushes'],
                     stock: [num(level) + ' ' + r.unit, 'Reorder at ' + r.threshold],

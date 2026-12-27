@@ -656,6 +656,7 @@ export function Detail({ ctx, item: r }) {
     amount: 'Amount (KES)',
     cost: 'Unit cost (KES)',
     id: 'Record ID',
+    tag: 'Tag number',
   }
   const fields = Object.entries(r).filter(
     ([k, x]) =>
