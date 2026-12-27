@@ -40,7 +40,8 @@ export const titles = {
   payout: 'Tea payout',
   hive: 'Add hive',
   inspection: 'Hive inspection',
-  plot: 'Add plot',
+  plot: 'Add farm',
+  planting:'Start season',fieldwork:'Log fieldwork',soil:'Record soil condition',seasonEnd:'Close season',cropSale:'Sell stored harvest',allocate:'Assign crop cost',
   harvest: 'Log harvest',
   task: 'New task',
   labour: 'Log labour',
@@ -65,7 +66,8 @@ export const kinds = {
   payout: 'Tea payout',
   hive: 'Hive',
   inspection: 'Hive inspection',
-  plot: 'Plot',
+  plot: 'Farm',
+  planting:'Planting',fieldwork:'Fieldwork',soil:'Soil assessment',seasonEnd:'Season closed',cropSale:'Stored crop sale',
   harvest: 'Harvest',
   task: 'Task',
   labour: 'Labour',
@@ -98,6 +100,7 @@ export const label = (r, rows) =>
     payout: r.centre + ' · ' + r.payment,
     inspection: 'Inspection · ' + named(rows, r.hive),
     harvest: r.product + ' harvest',
+    planting:r.variety+' planting',
     movement: r.direction + ' · ' + named(rows, r.stock),
   })[r.kind] ||
   r.name ||
@@ -107,9 +110,12 @@ export function quantity(r) {
     return r.ktda == null && r.green == null
       ? 'Unrecorded'
       : num(round((r.ktda || 0) + (r.green || 0))) + ' kg'
-  if (r.kind === 'harvest') return num(round(r.sold + r.home)) + ' kg'
+  if (r.kind === 'harvest') return num(round(r.sold + r.home + (r.stored||0))) + ' kg'
   if (r.kind === 'milk') return num(milkTotal(r)) + ' L'
   if (r.kind === 'event') return r.sire || r.until || r.provider
+  if (r.kind === 'fieldwork') return r.hours ? num(r.hours) + ' h' : r.input
+  if (r.kind === 'soil') return r.ph ? 'pH ' + num(r.ph) : r.drainage
+  if (r.kind === 'cropSale') return kes(round(r.qty*r.price))
   if (r.kind === 'labour') return kes(round(r.wage * r.days))
   if (r.kind === 'movement') return num(r.qty)
   if (r.kg != null) return num(r.kg) + ' kg'
@@ -246,6 +252,9 @@ export function Records({ ctx, items, limit = 20, short = false }) {
                   {!r.date && !r.month
                     ? r.id
                     : fmt(r.date || r.month, r.date ? undefined : { month: 'short', year: 'numeric' })}
+                  {r.plot && ' / '+named(ctx.rows,r.plot)}
+                  {r.season==='between' && ' / Between seasons'}
+                  {r.season && r.season!=='between' && ' / '+(ctx.rows.find(s=>s.id===r.season)?.variety||'Season')}
                   {!short && r.category ? ' · ' + r.category : ''}
                   {!short && r.kind === 'expense' ? ' · ' + r.status : ''}
                   {ctx.owner && r.submittedBy && r.author ? ' · ' + r.author : ''}

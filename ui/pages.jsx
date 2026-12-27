@@ -60,7 +60,7 @@ const groups = {
   Dairy: { Herd: 'cow', Sessions: 'milk', 'Milk history': 'weight', 'Breeding & health': 'event' },
   Tea: { Deliveries: 'plucking', Blocks: 'block', Payouts: 'payout' },
   Apiary: { Hives: 'hive', Inspections: 'inspection', Harvests: 'harvest' },
-  Crops: { Plots: 'plot', Harvests: 'harvest' },
+  Crops: { Farms: 'plot', Harvests: 'harvest' },
   Inventory: { Stock: 'stock', Movements: 'movement' },
   Finance: { Expenses: 'expense', Income: 'income', Sales: 'milk', Labour: 'labour' },
   Tasks: { Upcoming: 'task', Completed: 'task' },
@@ -174,7 +174,7 @@ export function Group({ ctx }) {
   if (kind === 'hive') list.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
   if (kind === 'harvest') list = list.filter((r) => r.enterprise === page)
   if (kind === 'task') list = list.filter((r) => !!r.done)
-  if (tab === 'Sales') list = rows.filter((r) => ['milk', 'harvest'].includes(r.kind) && r.sold > 0)
+  if (tab === 'Sales') list = rows.filter((r) => r.kind === 'cropSale' || (['milk', 'harvest'].includes(r.kind) && r.sold > 0))
   if (monthly) list = inMonth(list, month)
   if (!registries.includes(kind)) list = order(list)
   const shown = list.filter(

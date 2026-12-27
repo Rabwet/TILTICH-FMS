@@ -31,6 +31,7 @@ import {
   stockLevel,
   colonyStrengths,
   cropNames,
+  farmZones, workTypes, cropCategories, seasons, seasonOf, inStore,
   cropProfile,
   harvestEstimate,
 } from '../domain.mjs'
@@ -203,10 +204,103 @@ const fields = {
   price: [number('price', 'Sale price per unit (KES)')],
   settle: [enterprise, amount],
 }
-function makeFields(kind, v, owner) {
-  let list = [...(fields[kind] || [])]
-  if (kind === 'plot' && v.variety?.trim() && !cropProfile(v.variety))
-    list.push(number('maturityDays', 'Days to maturity on seed label'))
+const cropFields = {
+  planting: [
+    text('variety', 'Crop and variety'),
+    date('planted', 'Planted or transplanted'),
+    number('acres?', 'Planted acres'),
+  ],
+  fieldwork: [
+    options('activity', 'Work completed', workTypes),
+    ['startTime?', 'Start time (EAT)', 'time'],
+    number('hours?', 'Hours worked'),
+    text('input?', 'Product or material'),
+    number('qty?', 'Quantity used'),
+    text('unit?', 'Unit (kg, L, bags)'),
+    text('conditions?', 'Weather and ground conditions'),
+  ],
+  soil: [
+    options('method', 'Assessment', ['Lab test', 'Field test', 'Observation']),
+    options('fertility', 'Fertility', ['Unknown', 'Low', 'Adequate', 'High']),
+    options('drainage', 'Drainage', ['Unknown', 'Well drained', 'Slow', 'Waterlogged']),
+    number('organic?', 'Organic matter (%)'),
+  ],
+  seasonEnd: [options('outcome', 'Season result', ['Harvested', 'Crop loss', 'Terminated'])],
+  cropSale: [number('qty', 'Sold from storage (kg)'), number('price', 'Price received (KES/kg)')],
+  allocate: [],
+}
+function cropInputs(list, kind, v, rows) {
+  if (kind === 'plot') {
+    if (v.id && !v.variety) list.splice(1)
+    else if (!v.id) {
+      list.splice(1, 0, options('landOnly', 'First season', ['Plant now', 'Register land only']))
+      if (v.landOnly === 'Register land only') list.splice(2)
+    }
+    list.push(
+      text('location?', 'Locality and county'),
+      options('zone?', 'Growing region', [['', 'Choose a region'], ...farmZones]),
+      number('acres?', 'Farm area (acres)'),
+    )
+  }
+  if (kind === 'planting' || (kind === 'plot' && list.some(([k]) => k === 'variety'))) {
+    if (v.variety?.trim() && !cropProfile(v.variety))
+      list.push(number('maturityDays', 'Days to maturity on seed label'))
+    list.push(date('weedOn?', 'First weed check'), date('feedOn?', 'Fertilizer review'))
+  }
+  if (kind === 'soil' && v.method !== 'Observation') list.splice(1, 0, number('ph', 'Measured soil pH'))
+  if (kind === 'fieldwork' && ['Fertilizer', 'Herbicide'].includes(v.activity)) {
+    list = list.map(([k, ...rest]) => [['input?', 'unit?', 'qty?'].includes(k) ? k.slice(0, -1) : k, ...rest])
+  }
+  const crop = kind === 'harvest' ? v.enterprise !== 'Apiary' : v.enterprise === 'Crops'
+  const scoped =
+    Object.hasOwn(cropFields, kind) ||
+    (crop &&
+      (['expense', 'labour', 'harvest', 'settle'].includes(kind) ||
+        (kind === 'movement' && v.direction !== 'Restock') ||
+        (['task', 'draft'].includes(kind) && v.plot)))
+  if (!scoped) return list
+  if (kind === 'expense') {
+    list[list.findIndex(([key]) => key === 'category')] = options('category', 'Crop cost', cropCategories)
+    list.splice(
+      list.findIndex(([key]) => key === 'amount'),
+      0,
+      number('inputQty?', 'Quantity bought'),
+      text('inputUnit?', 'Unit (bag, kg, L)'),
+      number('unitPrice?', 'Price per unit (KES)'),
+    )
+  }
+  const farms = byKind(rows, 'plot')
+  const choices = seasons(rows, v.plot)
+  const fields = [options('plot', 'Crop farm', [['', 'Select farm'], ...farms.map((f) => [f.id, f.name])])]
+  if (!['soil', 'planting'].includes(kind)) {
+    const select = [
+      ['', 'Select a season'],
+      ...choices
+        .filter((s) => kind !== 'seasonEnd' || !s.end)
+        .map((s) => [s.id, s.variety + ' / ' + s.planted + (s.end ? ' (closed)' : '')]),
+    ]
+    if (!['harvest', 'seasonEnd', 'cropSale'].includes(kind)) select.push(['between', 'Between seasons'])
+    fields.push(options('season', 'Crop season', select))
+  }
+  if (kind === 'cropSale')
+    fields.push(
+      options('batch', 'Stored harvest', [
+        ['', 'Choose harvest'],
+        ...rows
+          .filter(
+            (r) =>
+              r.kind === 'harvest' && r.plot === v.plot && seasonOf(r) === v.season && inStore(rows, r) > 0,
+          )
+          .map((r) => [r.id, r.date + ' / ' + r.product + ' / ' + inStore(rows, r) + ' kg']),
+      ]),
+    )
+  if (kind === 'harvest') list.push(number('stored', 'Stored for later sale (kg)', 0))
+  const i = list.findIndex(([key]) => key === 'enterprise')
+  list.splice(i + 1, 0, ...fields)
+  return list
+}
+function makeFields(kind, v, owner, rows) {
+  let list = [...(fields[kind] || cropFields[kind] || [])]
   if (v.method && v.method !== 'Cash')
     list = list.map((field) =>
       field[0] === 'reference?' ? text('reference', 'Transaction reference') : field,
@@ -221,7 +315,7 @@ function makeFields(kind, v, owner) {
     list.push(options('enterprise', 'Enterprise', ['Crops', 'Apiary']))
     if (v.enterprise === 'Apiary')
       list.push(options('hive', 'Hive', 'hive'), options('product', 'Product', ['Honey', 'Beeswax']))
-    else list.push(options('plot', 'Plot', 'plot'), text('product', 'Crop'))
+    else list.push(text('product', 'Crop'))
   }
   if (kind === 'milk') list.push(options('session', 'Session', ['AM', 'PM']))
   if (['harvest', 'milk'].includes(kind)) {
@@ -235,7 +329,7 @@ function makeFields(kind, v, owner) {
         number('homePrice?', 'Home value (KES/' + u + ')'),
       )
   }
-  return list
+  return cropInputs(list,kind,v,rows)
 }
 function Input({ field, rows, values, update, kind }) {
   const [code, title, type, initial] = field
@@ -247,6 +341,10 @@ function Input({ field, rows, values, update, kind }) {
     value: v ?? '',
     onChange: (e) => update(key, e.target.value),
   }
+  if(kind==='expense' && values.enterprise==='Crops' && key==='amount' && Number(values.inputQty)>0 && Number(values.unitPrice)>0){
+    attrs.value=round(Number(values.inputQty)*Number(values.unitPrice))
+    attrs.readOnly=true
+  }
   const choices = Array.isArray(type)
     ? type
     : registries.includes(type)
@@ -254,7 +352,7 @@ function Input({ field, rows, values, update, kind }) {
       : null
   if (choices && !v && choices.length)
     attrs.value = Array.isArray(choices[0]) ? choices[0][0] : choices[0]
-  if (kind === 'plot' && key === 'variety')
+  if (['plot','planting'].includes(kind) && key === 'variety')
     return (
       <div>
         <Field label={title}>
@@ -400,6 +498,7 @@ export function Form({ ctx, kind, initial = {} }) {
     date: today(),
     session: new Date().getUTCHours() >= 9 && new Date().getUTCHours() < 21 ? 'PM' : 'AM',
     billing: ctx.month,
+    ...(kind==='harvest'?{enterprise:'Crops'}:{}),
     ...initial,
     ...(kind === 'hive' && !initial.strength ? { strength: 'Inactive' } : {}),
     ...Object.fromEntries((initial.yields || []).map((y) => [y.cow, String(y.litres)])),
@@ -407,9 +506,13 @@ export function Form({ ctx, kind, initial = {} }) {
   const [error, fail] = useState(''),
     [busy, setBusy] = useState(false)
   const update = (key, val) => set((old) => ({
-    ...old, [key]: val, ...(kind === 'plot' && key === 'variety' ? { maturityDays: '' } : {}),
+    ...old, [key]: val,
+    ...(key==='variety'?{maturityDays:''}:{}),
+    ...(key==='enterprise'?{plot:'',season:'',batch:'',category:'',product:''}:{}),
+    ...(key==='plot'?{season:'',batch:'',product:''}:{}),
+    ...(key==='season'?{batch:'',...(kind==='harvest'?{product:seasons(rows,old.plot).find(s=>s.id===val)?.variety||''}:{})}:{}),
   }))
-  const list = makeFields(kind, v, owner)
+  const list = makeFields(kind, v, owner, rows)
   const action = {
     worker: ctx.worker ? 'Update worker login' : 'Create worker login',
     price: 'Confirm sale price',
@@ -418,10 +521,10 @@ export function Form({ ctx, kind, initial = {} }) {
     income: 'Record income',
     payout: 'Record tea payout',
   }[kind]
-  const special = ['worker', 'price', 'settle'].includes(kind)
+  const special = ['worker', 'price', 'settle', 'allocate'].includes(kind)
   const editing = initial.id && registries.includes(kind)
   const title = editing ? 'Edit ' + (kind === 'cow' ? initial.name : kinds[kind].toLowerCase()) : titles[kind]
-  if (!editing && !['worker', 'price'].includes(kind))
+  if (!editing && !['worker', 'price','allocate','planting'].includes(kind))
     list.unshift(
       date(
         'date',
@@ -445,7 +548,8 @@ export function Form({ ctx, kind, initial = {} }) {
         if (key === 'reference' && !val?.trim()) continue
         if (val !== null && val !== '') data[key] = type === 'number' ? Number(val) : val
       }
-      if (kind === 'plot') {
+      if (kind==='planting')data.date=data.planted<=today()?data.planted:today()
+      if (kind==='plot' && data.variety || kind==='planting') {
         const estimate = harvestEstimate(data)
         if (!estimate) throw Error('Check the crop, planting date and maturity period.')
         data.harvest = estimate.harvest
@@ -464,7 +568,7 @@ export function Form({ ctx, kind, initial = {} }) {
         if (changes.length)
           edit.cowPhotos = Object.fromEntries(changes.map(([view, draft]) => [view, draft.data]))
         await store.submit(edit)
-      } else if (special) await store.submit({ ...data, op: kind, target: initial.id })
+      } else if (special) await store.submit({ ...data, op: kind, target: initial.id, ...(kind==='allocate'?{version:initial.version||0}:{}) })
       else {
         let photo = initial.retry?.photo
         if (form.get('photo')?.size) {
@@ -532,6 +636,12 @@ export function Form({ ctx, kind, initial = {} }) {
               received on {fmt(initial.date)}.
             </p>
           )}
+          {kind==='planting' && <p>Start a new crop without changing earlier seasons. Optional review dates override the scouting calendar.</p>}
+          {kind==='fieldwork' && <p>Record the work done. Log its cost once under expenses, labour or stock used.</p>}
+          {kind==='seasonEnd' && <p>Close only after the last picking. You can still log costs and sell stored produce.</p>}
+          {kind==='soil' && <p>Use a dated result after harvest. Observations alone cannot establish soil pH.</p>}
+          {kind==='allocate' && <p>Assign {initial.name || 'this cost'} to one farm and season. This does not create another expense.</p>}
+          {kind==='expense' && v.enterprise==='Crops' && <p>Enter an amount or fill all three unit pricing fields. Use Inventory purchase for goods issued through stock. Log wages here or in Labour, once per payment.</p>}
           {kind === 'movement' && (
             <p>
               Usage allocates input cost to an enterprise. Record the cash purchase once under Expenses.
@@ -557,7 +667,7 @@ export function Form({ ctx, kind, initial = {} }) {
                 {kind === 'milk' && i === 1 && <MilkGrid {...{ rows, values: v, update }} />}
               </React.Fragment>
             ))}
-            {kind === 'plot' && <HarvestEstimate plot={v} />}
+            {['plot','planting'].includes(kind) && list.some(([k])=>k==='variety') && <HarvestEstimate plot={v} />}
             {!special && (
               <Field className="full" label="Notes" optional>
                 <textarea name="notes" maxLength="500" defaultValue={initial.notes} />
@@ -634,12 +744,14 @@ export function Detail({ ctx, item: r }) {
   const related = order(
     rows.filter(
       (x) =>
-        [x.cow, x.block, x.plot, x.hive, x.stock].includes(r.id) ||
+        [x.cow, x.block, x.plot, x.hive, x.stock, x.season, x.batch].includes(r.id) ||
         x.yields?.some((y) => y.cow === r.id),
     ),
   )
   const labels = {
     harvest: 'Expected harvest',
+    inputQty:'Quantity bought',inputUnit:'Purchase unit',unitPrice:'Unit price (KES)',startTime:'Start time (EAT)',
+    plot:'Crop farm',season:'Season',ph:'Soil pH', stored:'Stored at harvest (kg)',unitCost:'Cost per unit (KES)',
     maturityDays: 'Days to maturity',
     kg: 'Weight (kg)',
     price: 'Unit price (KES)',
@@ -670,6 +782,10 @@ export function Detail({ ctx, item: r }) {
   const extra = fields.filter(belowPhoto)
   function detail([k, x]) {
     let value = registries.includes(k) ? named(rows, x) : String(x)
+    if(k==='season'){
+      const s=seasons(rows,r.plot).find(x=>x.id===r.season)
+      value=s?s.variety+' / '+s.planted:'Between seasons'
+    }
     if (r.kind === 'cow' && k === 'uploadedAt') value = new Date(x).toLocaleString('en-KE')
     return (
       <React.Fragment key={k}>
@@ -736,6 +852,8 @@ export function Detail({ ctx, item: r }) {
             Mark complete
           </button>
         )}
+        {owner && r.enterprise==='Crops' && !r.review && (['expense','labour'].includes(r.kind)||r.kind==='movement' && r.direction==='Use') &&
+          <button className="secondary" onClick={()=>open('allocate',r)}>{r.plot?'Change allocation':'Assign to farm'}</button>}
         {owner && r.kind === 'expense' && r.status !== 'Paid' && !r.review && (
           <button
             className="primary"

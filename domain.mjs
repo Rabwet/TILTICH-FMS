@@ -9,6 +9,7 @@ export const workerKinds = [
   'movement',
   'expense',
   'draft',
+  'fieldwork',
 ]
 export const registries = ['cow', 'block', 'hive', 'plot', 'stock', 'contact']
 export const round = (x) => Math.round((Number(x) + Number.EPSILON) * 100) / 100
@@ -36,7 +37,7 @@ export function workerView(rows) {
   return visible(rows)
     .filter(
       (r) =>
-        !['expense', 'income', 'contact', 'payout', 'labour', 'draft', 'weight', 'teaMonth'].includes(
+        !['expense', 'income', 'contact', 'payout', 'labour', 'draft', 'weight', 'teaMonth', 'soil', 'cropSale'].includes(
           r.kind,
         ),
     )
@@ -47,6 +48,8 @@ export function workerView(rows) {
             !(r.imported && k === 'notes') &&
             ![
               'owner',
+              'location',
+              'unitCost',
               'fee',
               'price',
               'homePrice',
@@ -90,6 +93,7 @@ const maturity = [
   ['Tomatoes', 135, 180, 'FAO', 'tomato'],
   ['Spring onions', 70, 95, 'FAO', 'spring onion', 'green onions', 'green onion'],
   ['Onions', 150, 210, 'FAO', 'onion', 'bulb onion', 'bulb onions', 'dry onions'],
+  ['Green grams',60,90,'KALRO','green gram','mung beans','ndengu'],
   ['Peas', 90, 100, 'FAO', 'pea', 'garden peas'],
   ['Groundnuts', 130, 140, 'FAO', 'groundnut', 'peanuts', 'peanut'],
   ['Soybeans', 135, 150, 'FAO', 'soybean', 'soya beans', 'soy beans'],
@@ -136,6 +140,130 @@ export const numeric = (v, positive = false) =>
   (!positive || v > 0) &&
   v <= 1e9 &&
   round(v) === v
+// The original plot id also identifies its first planting. Later crops get new
+// ids, so a rename, another planting or a late sync cannot move old yields.
+export const farmZones = [
+  'Nakuru highlands',
+  'Rift Valley',
+  'Western Kenya',
+  'Central highlands',
+  'Semi-arid uplands',
+  'Coast',
+  'Other',
+]
+export const workTypes = [
+  'Emergence',
+  'Weeding',
+  'Fertilizer',
+  'Herbicide',
+  'Irrigation',
+  'Land preparation',
+  'Scouting',
+  'Soil improvement',
+  'Maintenance',
+  'Other',
+]
+export const cropCategories = [
+  'Seeds',
+  'Fertilizer',
+  'Herbicides',
+  'Labour',
+  'Land preparation',
+  'Irrigation',
+  'Pest control',
+  'Transport',
+  'Equipment',
+  'Rent',
+  'Other',
+  'Inventory purchase',
+]
+export const seasonOf = (r) => r.season || (r.kind === 'harvest' ? r.plot : undefined)
+export function seasons(rows, farm) {
+  const plants = rows.filter(
+    (r) =>
+      !r.void &&
+      !r.review &&
+      ((r.kind === 'plot' && r.id === farm && r.variety && r.planted) ||
+        (r.kind === 'planting' && r.plot === farm)),
+  )
+  return plants
+    .map((r) => ({
+      ...r,
+      plot: farm,
+      end: rows.find((e) => !e.void && e.kind === 'seasonEnd' && e.plot === farm && e.season === r.id),
+    }))
+    .sort((a, b) => b.planted.localeCompare(a.planted))
+}
+export const linkedCrop = (r, s) => r.plot === s.plot && seasonOf(r) === s.id
+export function inStore(rows, harvest) {
+  return round(
+    (harvest.stored || 0) -
+      sum(
+        rows.filter((x) => !x.void && x.kind === 'cropSale' && x.batch === harvest.id),
+        (x) => x.qty,
+      ),
+  )
+}
+function cropLink(rows, r) {
+  const farm = rows.find((x) => x.kind === 'plot' && x.id === r.plot)
+  assert(farm, 'Select the crop farm.')
+  const list = seasons(rows, farm.id)
+  // Accept old harvest submissions only for a single original planting.
+  if (!r.season && r.kind === 'harvest' && list.length === 1 && list[0].id === farm.id) r.season = farm.id
+  if (
+    r.season === 'between' &&
+    ['expense', 'movement', 'labour', 'fieldwork', 'task', 'draft'].includes(r.kind)
+  )
+    return
+  const s = list.find((p) => p.id === r.season)
+  assert(s, 'Choose a season belonging to this farm.')
+  if (['harvest', 'seasonEnd', 'fieldwork'].includes(r.kind)) {
+    assert(
+      r.date >= s.planted || (r.kind === 'fieldwork' && r.activity === 'Land preparation'),
+      'The activity predates planting.',
+    )
+    assert(!s.end || r.date <= s.end.date, 'This date is after the season closed.')
+  }
+  return s
+}
+
+// Checkpoints are scouting prompts. Recorded emergence and a grower's own
+// schedule take precedence over estimates from the planting date.
+export function careWindows(rows, s) {
+  const history = rows
+    .filter((x) => x.kind === 'fieldwork' && linkedCrop(x, s) && !x.void)
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const emerged = history.find((x) => x.activity === 'Emergence')?.date
+  const crop = cropProfile(s.variety)?.crop || ''
+  const pulse = /[Bb]eans|Peas|Groundnuts|Green grams/.test(crop)
+  const cereal = /Maize|Sweet corn|Sorghum|Millet|Wheat|Barley|Oats|Rice/.test(crop)
+  const potato = crop === 'Potatoes'
+  const base = emerged || s.planted
+  const weedDate = s.weedOn || day(base, crop === 'Maize' ? 21 : potato ? 10 : cereal || pulse ? 14 : 7)
+  const feedDate = s.feedOn || day(base, pulse ? 10 : cereal ? 21 : potato ? 18 : 14)
+  const weeds = history.filter((x) => x.activity === 'Weeding')
+  const feed = history.filter((x) => x.activity === 'Fertilizer')
+  const label = s.weedOn ? 'Grower plan' : emerged ? 'From emergence' : 'From planting. Confirm growth stage.'
+  const list = [
+    { activity: 'Weeding', date: weedDate, name: 'Check weeds', basis: label, done: weeds[0] },
+    {
+      activity: 'Fertilizer',
+      date: feedDate,
+      name: 'Review nutrition',
+      basis: s.feedOn ? 'Grower plan' : 'Review soil results and crop stage before applying.',
+      done: feed[0],
+    },
+    {
+      activity: 'Weeding',
+      date: day(weeds[0]?.date || weedDate, pulse ? 21 : 17),
+      name: 'Recheck weeds',
+      basis: 'Inspect regrowth before another pass.',
+      done: weeds[1],
+    },
+  ]
+  return list.filter((x) => x.date <= s.harvest).sort((a, b) => a.date.localeCompare(b.date))
+}
+
 const keys = {
   cow: 'name tag breed birth lactation lineage status',
   event: 'cow event sire provider due until',
@@ -145,15 +273,20 @@ const keys = {
   payout: 'billing centre amount method reference payment',
   hive: 'name type site strength',
   inspection: 'hive strength queen brood stores pests',
-  plot: 'name variety planted maturityDays harvest',
-  harvest: 'plot hive product sold home price homePrice',
+  plot: 'name variety planted maturityDays harvest acres location zone weedOn feedOn',
+  planting: 'plot variety planted maturityDays harvest acres weedOn feedOn',
+  fieldwork: 'plot season activity startTime hours input qty unit conditions',
+  soil: 'plot ph drainage fertility organic method',
+  seasonEnd: 'plot season outcome',
+  cropSale: 'plot season batch qty price',
+  harvest: 'plot season hive product sold home stored price homePrice',
   stock: 'name unit opening threshold cost',
-  movement: 'stock direction qty',
-  labour: 'name days wage',
-  task: 'name assigned',
-  draft: 'name assigned',
+  movement: 'plot season stock direction qty',
+  labour: 'plot season name days wage',
+  task: 'plot season name assigned',
+  draft: 'plot season name assigned',
   income: 'name amount method reference category',
-  expense: 'name amount method reference category',
+  expense: 'plot season name amount method reference category inputQty inputUnit unitPrice',
   contact: 'name role phone email location account',
 }
 function add(input, rows, owner) {
@@ -196,12 +329,13 @@ function add(input, rows, owner) {
     hive: 'Apiary',
     inspection: 'Apiary',
     plot: 'Crops',
+    planting: 'Crops', fieldwork: 'Crops', soil: 'Crops', seasonEnd: 'Crops', cropSale: 'Crops',
   }
   if (fixed[kind]) r.enterprise = fixed[kind]
   if (!['contact', 'stock'].includes(kind)) choice('enterprise', enterprises)
   else delete r.enterprise
   assert(validDate(r.date), 'Choose a valid date.')
-  for (const k of ['birth', 'pruned', 'until', 'due', 'planted', 'harvest'])
+  for (const k of ['birth', 'pruned', 'until', 'due', 'planted', 'harvest', 'weedOn', 'feedOn'])
     if (r[k]) assert(validDate(r[k]), 'Invalid date.')
   if (!['task', 'draft'].includes(kind)) assert(r.date <= today(), 'Choose today or an earlier date.')
   if (registries.includes(kind)) {
@@ -216,6 +350,13 @@ function add(input, rows, owner) {
     choice('method', ['Cash', 'M-Pesa', 'Bank'])
     if (r.method !== 'Cash') need('reference')
     if (kind !== 'payout') need('name', 'category')
+    if(kind==='expense'&&(r.inputQty!=null||r.inputUnit||r.unitPrice!=null)){
+      assert(r.enterprise==='Crops','Crop input pricing requires a farm.')
+      num('inputQty',true)
+      need('inputUnit')
+      num('unitPrice',true)
+      assert(r.amount===round(r.inputQty*r.unitPrice),'The amount must match quantity times unit price.')
+    }
     r.status = 'Paid'
     if (!owner) r.review = 'Pending'
   }
@@ -229,12 +370,17 @@ function add(input, rows, owner) {
     if (r.price !== undefined) num('price', true)
     if (r.homePrice !== undefined) num('homePrice', true)
   }
+  const scoped = ['expense','labour','movement','task','draft'].includes(kind)
+  if(scoped && r.enterprise==='Crops' && (kind!=='movement' || r.direction==='Use')){
+    if(!['task','draft'].includes(kind) || r.plot || r.season)cropLink(rows,r)
+  }else if(scoped){
+    assert(!r.plot && !r.season,'Only crop entries can be allocated to a farm.')
+  }
   switch (kind) {
     case 'cow':
       need('status', 'breed')
       if (r.lactation !== undefined) num('lactation')
-      if (r.tag)
-        assert(!rows.some((x) => x.kind === 'cow' && x.tag === r.tag), 'Ear tag already registered.')
+      if (r.tag) assert(!rows.some((x) => x.kind === 'cow' && x.tag === r.tag), 'Ear tag already registered.')
       break
     case 'event':
       ref('cow')
@@ -306,16 +452,108 @@ function add(input, rows, owner) {
       ref('hive')
       need('queen', 'strength', 'brood', 'stores', 'pests')
       break
+    case 'planting':
     case 'plot': {
+      if (r.acres != null) num('acres', true)
+      if (r.zone) choice('zone', farmZones)
+      if (kind === 'plot' && !r.variety && !r.planted) {
+        assert(
+          !r.harvest && !r.weedOn && !r.feedOn && !r.maturityDays,
+          'Add a crop before scheduling fieldwork.',
+        )
+        break
+      }
       need('variety', 'planted')
+      if (kind === 'planting') {
+        const plot = ref('plot')
+        if (plot.acres && r.acres) assert(r.acres <= plot.acres, 'Planted area exceeds the farm area.')
+        assert(
+          !seasons(rows, r.plot).some(
+            (s) => s.planted === r.planted && normalCrop(s.variety) === normalCrop(r.variety),
+          ),
+          'That planting already exists on this farm.',
+        )
+      }
       if (cropProfile(r.variety)) delete r.maturityDays
       const estimate = harvestEstimate(r)
       if (estimate) r.harvest = estimate.harvest
       else {
         // Preserve queued plots from older phones if the crop has no profile.
-        assert(!cropProfile(r.variety) && r.maturityDays == null && r.harvest >= r.planted,
-          'Choose a listed crop or enter the days to maturity from the seed label.')
+        assert(
+          !cropProfile(r.variety) && r.maturityDays == null && r.harvest >= r.planted,
+          'Choose a listed crop or enter the days to maturity from the seed label.',
+        )
       }
+      for (const d of [r.weedOn, r.feedOn])
+        if (d)
+          assert(
+            d >= r.planted && d <= r.harvest,
+            'Choose a check date between planting and expected harvest.',
+          )
+      break
+    }
+    case 'fieldwork':
+      cropLink(rows, r)
+      choice('activity', workTypes)
+      if (r.hours != null) num('hours', true)
+      if (r.startTime)
+        assert(
+          typeof r.startTime === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(r.startTime),
+          'Check start time.',
+        )
+      if (r.qty != null) {
+        num('qty', true)
+        need('unit')
+      }
+      if (['Fertilizer', 'Herbicide'].includes(r.activity)) {
+        need('input', 'unit')
+        num('qty', true)
+      }
+      if (r.activity === 'Emergence') {
+        assert(r.season !== 'between', 'Select a planting for emergence.')
+        assert(
+          !rows.some((x) => x.kind === 'fieldwork' && x.season === r.season && x.activity === 'Emergence'),
+          'Emergence already logged.',
+        )
+      }
+      r.name = r.activity
+      break
+    case 'soil':
+      ref('plot')
+      choice('method', ['Lab test', 'Field test', 'Observation'])
+      choice('fertility', ['Low', 'Adequate', 'High', 'Unknown'])
+      choice('drainage', ['Well drained', 'Slow', 'Waterlogged', 'Unknown'])
+      if (r.method !== 'Observation') {
+        num('ph', true)
+        assert(r.ph <= 14, 'Check the soil pH.')
+      } else assert(r.ph == null, 'Use a test to record measured pH.')
+      if (r.organic != null) {
+        num('organic')
+        assert(r.organic <= 100, 'Check organic matter percentage.')
+      }
+      r.name = 'Soil assessment'
+      break
+    case 'seasonEnd': {
+      const season = cropLink(rows, r)
+      assert(!season.end, 'Season already closed.')
+      choice('outcome', ['Harvested', 'Crop loss', 'Terminated'])
+      const events = rows.filter((x) => linkedCrop(x, season) && ['harvest', 'fieldwork'].includes(x.kind))
+      assert(
+        events.every((x) => x.date <= r.date),
+        'Choose a date after the last field activity.',
+      )
+      assert(r.outcome !== 'Harvested' || events.some((x) => x.kind === 'harvest'), 'Log a harvest first.')
+      r.name = 'Season closed'
+      break
+    }
+    case 'cropSale': {
+      const s = cropLink(rows, r)
+      const batch = rows.find((x) => x.kind === 'harvest' && x.id === r.batch && linkedCrop(x, s))
+      assert(batch && batch.date <= r.date, 'Choose a harvest from this season on or before the sale date.')
+      num('qty', true)
+      num('price', true)
+      assert(r.qty <= inStore(rows, batch), 'Sale exceeds the stored harvest.')
+      r.name = batch.product + ' sale'
       break
     }
     case 'harvest':
@@ -324,11 +562,14 @@ function add(input, rows, owner) {
       if (r.enterprise === 'Apiary') {
         ref('hive')
         delete r.plot
+        delete r.season
+        delete r.stored
       } else {
-        ref('plot')
+        cropLink(rows, r)
+        if (r.stored != null) num('stored')
         delete r.hive
       }
-      assert(r.home + r.sold > 0, 'Enter the harvest quantities.')
+      assert(r.home + r.sold + (r.stored || 0) > 0, 'Enter the harvest quantities.')
       break
     case 'task':
     case 'draft':
@@ -351,6 +592,7 @@ function add(input, rows, owner) {
       num('qty', true)
       choice('direction', ['Use', 'Restock'])
       if (!owner) assert(r.direction === 'Use', 'Only owners can restock.')
+      if (r.direction === 'Use' && r.plot && numeric(item.cost)) r.unitCost = item.cost
       if (r.direction === 'Use') assert(stockLevel(rows, item) >= r.qty, 'Insufficient stock.')
       break
     }
@@ -402,6 +644,13 @@ export function change(all, m, owner) {
       rows.filter((x) => x.id !== r.id),
       true,
     )
+    if(r.kind==='plot'){
+      if (all.some(x=>!x.void && x.plot===r.id)) {
+        assert(r.variety===data.variety && r.planted===data.planted && r.maturityDays===data.maturityDays,
+          'Keep the original planting. Use Start season for another crop.')
+      }
+      assert(!data.acres || !rows.some(x=>x.kind==='planting' && x.plot===r.id && x.acres>data.acres),'Check the recorded season areas.')
+    }
     const result = { ...r, version: m.version + 1 }
     if (m.cowPhotos !== undefined) result.photoRefs = cowPhotoRefs(r.photoRefs, m)
     for (const key of [...keys[r.kind].split(' '), 'notes']) delete result[key]
@@ -416,6 +665,19 @@ export function change(all, m, owner) {
       reviewed: today(),
     }
   }
+  if (m.op === 'allocate') {
+    assert(
+      r.enterprise === 'Crops' &&
+        !r.review &&
+        ['expense', 'labour', 'movement'].includes(r.kind) &&
+        (r.kind !== 'movement' || r.direction === 'Use'),
+      'Choose a crop cost.',
+    )
+    assert((r.version || 0) === m.version, 'Allocation changed. Refresh this entry.')
+    const result = { ...r, plot: m.plot, season: m.season, version: m.version + 1 }
+    cropLink(rows, result)
+    return result
+  }
   if (m.op === 'settle') {
     assert(
       r.kind === 'expense' &&
@@ -427,10 +689,13 @@ export function change(all, m, owner) {
       'Check payment details.',
     )
     assert(enterprises.includes(m.enterprise), 'Choose the enterprise.')
+    if(m.enterprise==='Crops')cropLink(rows,{kind:'expense',plot:m.plot,season:m.season})
     return {
       ...r,
       amount: m.amount,
       enterprise: m.enterprise,
+      plot:m.enterprise==='Crops'?m.plot:undefined,
+      season:m.enterprise==='Crops'?m.season:undefined,
       paidOn: m.date,
       status: 'Paid',
       originalStatus: r.status,
@@ -448,6 +713,12 @@ export function change(all, m, owner) {
       !r.imported && !registries.includes(r.kind) && !r.until && !r.review,
       'This record cannot be voided.',
     )
+    if(r.kind==='planting')assert(!all.some(x=>!x.void && x.review!=='Rejected' && x.season===r.id),'This season has linked records.')
+    if(r.kind==='harvest'){
+      assert(!rows.some(x=>x.batch===r.id),'Void the linked sales first.')
+      assert(!rows.some(x=>x.kind==='seasonEnd' && x.outcome==='Harvested' && x.season===seasonOf(r)) ||
+        rows.some(x=>x.kind==='harvest' && x.id!==r.id && seasonOf(x)===seasonOf(r)),'Reopen the season before voiding its last harvest.')
+    }
     if (r.kind === 'movement' && r.direction === 'Restock')
       assert(
         stockLevel(
@@ -464,10 +735,10 @@ export function change(all, m, owner) {
 export function reminders(rows, now = today()) {
   const list = []
   const planned = byKind(rows, 'task')
-  function push(date, name, enterprise, detail = '', target) {
-    if (!target && planned.some((t) => t.date === date && t.name === name && t.enterprise === enterprise))
+  function push(date, name, enterprise, detail = '', target, crop) {
+    if (!target && planned.some((t) => t.date === date && t.name === name && t.enterprise === enterprise && (!crop || !t.plot || (crop.plot===t.plot && crop.id===t.season))))
       return
-    list.push({ date, name, enterprise, detail, target })
+    list.push({ date, name, enterprise, detail, target, ...(crop?{plot:crop.plot,season:crop.id}:{}) })
   }
   for (const t of planned) if (!t.done) push(t.date, t.name, t.enterprise, t.assigned, t.id)
   for (const c of byKind(rows, 'cow')) {
@@ -496,13 +767,21 @@ export function reminders(rows, now = today()) {
       .at(-1)
     if (last) push(day(last, block.interval), 'Pluck ' + block.name, 'Tea', block.interval + '-day round')
   }
-  for (const p of byKind(rows, 'plot')) {
-    if (rows.some((x) => x.plot === p.id)) continue
-    const estimate = harvestEstimate(p)
-    if (estimate && estimate.harvest === p.harvest && estimate.first < p.harvest && now <= p.harvest)
-      push(estimate.first, 'Check maturity · ' + p.name, 'Crops', p.variety)
-    push(p.harvest, 'Harvest ' + p.variety, 'Crops', p.name)
-  }
+  for (const farm of byKind(rows, 'plot'))
+    for (const s of seasons(rows, farm.id)) {
+      if (s.end) continue
+      const picked = rows.some((x) => x.kind === 'harvest' && linkedCrop(x, s))
+      const detail = farm.name + ' / ' + s.variety
+      const first = harvestEstimate(s)?.first
+      if (!picked && first && first < s.harvest && now <= s.harvest)
+        push(first, 'Check maturity - ' + farm.name, 'Crops', s.variety, undefined, s)
+      if (!picked) push(s.harvest, 'Harvest ' + s.variety, 'Crops', farm.name, undefined, s)
+      else if (s.kind === 'planting' || farm.zone)
+        push(s.harvest, 'Review final harvest - ' + s.variety, 'Crops', farm.name, undefined, s)
+      if (s.harvest >= now)
+        for (const w of careWindows(rows, s))
+          if (!w.done && w.date >= now) push(w.date, w.name + ' - ' + detail, 'Crops', w.basis, undefined, s)
+    }
   return list.sort((a, b) => a.date.localeCompare(b.date))
 }
 
@@ -576,10 +855,11 @@ export function finances(rows, month) {
     if (r.kind === 'expense' && r.status === 'Paid')
       book(/labou?r|worker/i.test(r.category) ? 'labour' : 'cost', r.amount, r.name)
     if (r.kind === 'income' || r.kind === 'payout') book('income', r.amount, r.name || r.centre + ' payout')
+    if (r.kind === 'cropSale') book('income', r.qty * r.price, r.name)
     if (r.kind === 'labour') book('labour', r.wage * r.days, r.name)
     if (r.kind === 'movement' && r.direction === 'Use') {
       const i = rows.find((x) => x.id === r.stock)
-      if (i) book('stock', i.cost * r.qty, i.name)
+      if (i) book('stock', (r.unitCost??i.cost) * r.qty, i.name)
     }
     if (['milk', 'harvest'].includes(r.kind)) {
       book('income', r.sold * r.price, r.product || 'Milk sales')

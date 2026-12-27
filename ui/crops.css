@@ -1,0 +1,274 @@
+.farm-ledger {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.farm-ledger .panel,
+.farm-ledger .tabs,
+.farm-ledger .weather {
+  margin: 0;
+  min-width: 0;
+}
+.farm-ledger .tabs {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+.farm-ledger .tabs button {
+  white-space: nowrap;
+}
+.farm-strip,
+.season-tools,
+.farm-actions,
+.farm-place,
+.crop-inventory,
+.season-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.farm-strip,
+.season-tools,
+.season-line {
+  justify-content: space-between;
+}
+.farm-strip {
+  padding: 18px 21px;
+  background: #e6efe5;
+  border-radius: 16px;
+  color: var(--deep);
+  border: 1px solid #d8e6d8;
+}
+.farm-place {
+  flex-wrap: nowrap;
+  min-width: 0;
+  flex: 1 1 252px;
+}
+.farm-place > div,
+.season-tools label {
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  gap: 3px;
+}
+.farm-ledger .farm-place select {
+  font-size: 20px;
+  line-height: 1.4;
+  font-weight: 650;
+  letter-spacing: -0.35px;
+  color: var(--deep);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0 6px 0 0;
+  min-height: 32px;
+  height: auto;
+  max-width: 100%;
+}
+.farm-ledger label {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 600;
+}
+.farm-ledger small {
+  display: block;
+  color: var(--faint);
+  font-weight: 400;
+  font-size: 12px;
+}
+.farm-ledger select {
+  color: var(--deep);
+  max-width: 100%;
+  font-weight: 500;
+  padding: 8px 12px;
+  border: 1px solid #cedbd0;
+  border-radius: 10px;
+  background: white;
+  font-size: 14px;
+}
+.farm-ledger .farm-actions {
+  gap: 8px;
+}
+.farm-ledger .farm-actions button {
+  white-space: normal;
+}
+.crop-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.crop-stat {
+  padding: 16px;
+  background: var(--bg);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.crop-stat strong {
+  display: block;
+  font-size: clamp(17px, 1.6vw, 24px);
+  letter-spacing: -0.45px;
+  line-height: 1.25;
+  margin: 6px 0;
+}
+.crop-stat:last-child {
+  background: var(--deep);
+  color: #fff;
+}
+.crop-stat:last-child small {
+  color: #c8e3ce;
+}
+.crop-inventory {
+  padding: 14px 0;
+  color: var(--faint);
+  font-size: 13px;
+  gap: 8px 24px;
+}
+.crop-inventory b {
+  color: var(--deep);
+  margin-left: 5px;
+}
+.cost-lines {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.cost-lines > div {
+  display: grid;
+  grid-template-columns: minmax(94px, 1fr) minmax(28px, 3fr) minmax(88px, 1fr);
+  gap: 14px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.cost-lines b {
+  text-align: right;
+}
+.crop-bar,
+.crop-bar i {
+  display: block;
+  height: 7px;
+  border-radius: 8px;
+  background: #edf2eb;
+}
+.crop-bar i {
+  background: #448458;
+}
+.farm-ledger .crop-note,
+.farm-ledger .care-step p,
+.farm-ledger .rotation p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #54645c;
+  margin: 4px 0;
+}
+.crop-weather {
+  background: #eff4fa;
+  color: #284764;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.farm-ledger .care-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 15px 0;
+}
+.step-icon {
+  display: grid;
+  place-items: center;
+  background: #f0f3ef;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+}
+.step-icon.due {
+  background: #fff0cf;
+  color: #945817;
+}
+.step-icon.complete {
+  background: #deeedc;
+  color: #246236;
+}
+.farm-ledger .season-line {
+  width: 100%;
+  text-align: left;
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.season-line > div {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.season-line > div:first-child {
+  flex-grow: 2;
+}
+.season-line:hover {
+  color: var(--green);
+  background: #f8faf6;
+}
+@media (max-width: 920px) {
+  .crop-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .farm-strip {
+    padding: 15px;
+  }
+  .crop-stat {
+    padding: 12px;
+  }
+}
+@media (max-width: 560px) {
+  .farm-ledger .farm-actions button {
+    flex: 1 0 42%;
+    padding: 9px 6px;
+  }
+  .farm-ledger .farm-actions {
+    width: 100%;
+  }
+  .farm-ledger .season-line {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .farm-ledger .season-line > svg {
+    display: none;
+  }
+  .farm-ledger .care-step {
+    gap: 8px;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .farm-ledger .care-step > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .farm-ledger .panel > header {
+    flex-wrap: wrap;
+  }
+  .farm-ledger .season-tools label {
+    width: 100%;
+  }
+  .cost-lines > div {
+    gap: 8px;
+    font-size: 13px;
+  }
+}
+@media print {
+  .farm-ledger .farm-actions,
+  .farm-ledger .link,
+  .farm-ledger .care-step > button {
+    display: none;
+  }
+  .crop-stat:last-child,
+  .crop-stat:last-child small {
+    color: #000;
+  }
+}

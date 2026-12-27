@@ -17,7 +17,7 @@ function conditions(code, hour) {
 }
 
 // Only the Sites server can request these summaries. Do not persist them on a shared phone.
-export function Weather({ ctx, kind }) {
+export function Weather({ ctx, kind, target, onSite }) {
   const [sites, set] = useState(null)
   const [selected, select] = useState('')
   const [expanded, expand] = useState(false)
@@ -51,9 +51,12 @@ export function Weather({ ctx, kind }) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [enabled, ctx.offline, attempt])
-  if (!enabled) return null
-  const list = (sites || []).filter(s => !kind || s.kind === kind)
+  const list = (sites || []).filter(s => (!kind || s.kind === kind) && (!target || s.target===target))
   const site = list.find(s => s.name === selected) || list[0]
+  useEffect(()=>{
+    onSite?.(enabled && !ctx.offline && !error ? site : null)
+  },[onSite,site,enabled,ctx.offline,error])
+  if (!enabled) return null
   if (!site) {
     if (ctx.offline || (sites && !list.length)) return null
     return <div className="weather-wait" role="status">

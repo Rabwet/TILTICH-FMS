@@ -47,6 +47,7 @@ import { Brand, Hills, Valley, TeaShoot, Bee } from './art'
 import { Modal, Panel, Empty, More, Records, Filter, order, titles, fmt } from './common'
 import { Form, Detail, Quick } from './forms'
 import { Content } from './pages'
+import { CropFarms } from './crop-farms'
 import { Overview, Calendar } from './dashboard'
 import { CloudSignIn } from './signin'
 import { accountErrors, EntryForm, Field } from './fields'
@@ -174,7 +175,7 @@ const names = {
   Records: 'Activity records',
   Dairy: 'Dairy herd',
   Tea: 'Tea plantation',
-  Crops: 'Crops & plots',
+  Crops: 'Crop farms',
   Review: 'Review queue',
 }
 const workerPages = [
@@ -373,7 +374,7 @@ function Overlay({ ctx, modal }) {
         </p>
         <p>Suggested from farm records. Verify the date before planning field work.</p>
         <footer>
-          <button className="secondary" onClick={() => ctx.go(item.enterprise)}>
+          <button className="secondary" onClick={() => ctx.go(item.enterprise,item.plot ? "farm-"+item.plot : undefined)}>
             View records
           </button>
           <button className="primary" onClick={() => open('task', item)}>
@@ -573,7 +574,7 @@ function Dashboard({ account, store }) {
               <ChevronRight size={16} />
             </button>
           )}
-          {page === 'Overview' ? <Overview ctx={ctx} /> : <Content ctx={ctx} key={page} />}
+          {page === 'Overview' ? <Overview ctx={ctx} /> : page==='Crops' && tab!=='Harvests' ? <CropFarms ctx={ctx}/> : <Content ctx={ctx} key={page} />}
         </div>
       </main>
       {!menu && <PhoneNav ctx={ctx} showMenu={() => show(true)} />}
