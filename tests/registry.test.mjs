@@ -117,6 +117,14 @@ test('crop dashboard, allocation, planting and fieldwork forms render for their 
     'Soil &amp; rotation',
   ])
     assert.ok(markup.includes(field), field)
+  assert.ok(markup.includes('step-rail'))
+  assert.ok(markup.includes('How this is calculated'))
+  assert.ok(markup.includes('Money:'))
+  const potato = { ...farm, variety: 'Potatoes', planted: '2026-12-01', harvest: '2027-04-01' }
+  const waiting = render(CropFarms, { ctx: { ...ctx, rows: [potato], offline: true } })
+  for (const field of ['Waiting for emergence', 'Log emergence', 'aria-pressed="true"', 'No current plot forecast'])
+    assert.ok(waiting.includes(field), field)
+  assert.ok(!waiting.includes('Dry ahead'))
   const worker = render(CropFarms, { ctx: { ...ctx, owner: false, rows: [farm] } })
   for (const field of [
     'Production cost',

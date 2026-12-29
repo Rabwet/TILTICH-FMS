@@ -38,4 +38,11 @@ const sw = await build({
   write: false,
   target: 'es2022',
 })
-writeFileSync('dist/sw.js', sw.outputFiles[0].text.replace('BUILD_ID', randomUUID()))
+const releaseSha = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
+writeFileSync(
+  'dist/sw.js',
+  sw.outputFiles[0].text
+    .replace('BUILD_ID', randomUUID())
+    .replace('APP_JS_SHA256', releaseSha('dist/app.js'))
+    .replace('APP_CSS_SHA256', releaseSha('dist/app.css')),
+)

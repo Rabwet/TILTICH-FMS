@@ -11,14 +11,27 @@ const shell = [
   '/dm-sans-latin-wght-normal.woff2',
   '/instrument-sans.woff2',
 ]
-self.addEventListener('install', (e) =>
-  e.waitUntil(
-    caches
-      .open(cacheName)
-      .then((c) => c.addAll(shell))
-      .then(() => self.skipWaiting()),
-  ),
-)
+const expectedShell = { '/app.js': 'APP_JS_SHA256', '/app.css': 'APP_CSS_SHA256' }
+// Do not activate a new cached shell until the exact release assets are available.
+// During propagation a stale response must not replace the previously working shell.
+async function installShell() {
+  const cache = await caches.open(cacheName)
+  try {
+    await cache.addAll(shell)
+    for (const [path, expected] of Object.entries(expectedShell)) {
+      const response = await cache.match(path)
+      if (!response) throw new Error('Missing release asset')
+      const hash = await crypto.subtle.digest('SHA-256', await response.arrayBuffer())
+      const actual = Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('')
+      if (actual !== expected) throw new Error('Release assets are still updating')
+    }
+    await self.skipWaiting()
+  } catch (error) {
+    await caches.delete(cacheName)
+    throw error
+  }
+}
+self.addEventListener('install', (e) => e.waitUntil(installShell()))
 self.addEventListener('activate', (e) =>
   e.waitUntil(
     (async () => {

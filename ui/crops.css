@@ -185,16 +185,9 @@
   place-items: center;
   background: #f0f3ef;
   border-radius: 50%;
-  width: 32px;
-  height: 32px;
-}
-.step-icon.due {
-  background: #fff0cf;
-  color: #945817;
-}
-.step-icon.complete {
-  background: #deeedc;
-  color: #246236;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
 }
 .farm-ledger .season-line {
   width: 100%;
@@ -272,3 +265,21 @@
     color: #000;
   }
 }
+.crop-pill { font-size: 13px; background: #deeedc; color: #246236; border-radius: 99px; padding: 6px 10px; white-space: nowrap; }
+.crop-progress { height: 8px; border-radius: 4px; background: #e4eae4; overflow: hidden; }
+.crop-progress i { display: block; height: 100%; background: #448458; }
+.crop-dates { display: flex; justify-content: space-between; margin: 6px 0 14px; color: #54645c; }
+.step-rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.farm-ledger .step-tab { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 2px; border: 2px solid transparent; border-radius: 14px; background: none; font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
+.farm-ledger .step-tab[aria-pressed='true'] { border-color: #1b5e40; background: #f1f6f1; }
+.step-tab small { font-size: 11px; color: #54645c; }
+.step-tab.due .step-icon { background: #fff0cf; color: #945817; }
+.step-tab.late .step-icon { background: #fbecdf; color: #93411e; }
+.step-tab.done .step-icon { background: #deeedc; color: #246236; }
+.step-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 12px 0; }
+.step-card small { display: block; }
+.step-card details { grid-column: 1 / -1; }
+.farm-ledger summary { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; cursor: pointer; }
+.farm-ledger summary::after { content: '▾'; margin-left: auto; }
+.farm-ledger details[open] > summary::after { content: '▴'; }
+.crop-fold > summary { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 6px 16px; }

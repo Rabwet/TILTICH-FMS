@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Plus, Sprout, CalendarDays, Check, ChevronRight, MapPin, Pencil, ArrowRight } from 'lucide-react'
+import { Plus, Sprout, CalendarDays, Check, ChevronRight, MapPin, Pencil, ArrowRight, FlaskConical, Shovel, RefreshCw, Wheat, CloudSun } from 'lucide-react'
 import { byKind, today, round, seasons, seasonOf, careWindows, harvestEstimate, sum } from '../domain.mjs'
 import { fmt, num, kes, PageTitle, Panel, Empty, Records, order, Export } from './common'
 import { Weather } from './weather'
@@ -78,23 +78,42 @@ function Money({ stats: s, area, finished }) {
       {s.excluded > 0 && (
         <p>{kes(s.excluded)} in inventory purchases excluded. Used stock is costed when issued.</p>
       )}
+      <details>
+        <summary>How this is calculated</summary>
       <p className="crop-note">
         Profit is received sales less recorded production costs. Margin divides that profit by sales. Home use
         and unsold produce carry no cash revenue. Count each cost once.
       </p>
+      </details>
     </Panel>
   )
 }
 
+const stepLook = {
+  'Review nutrition': ['Feed', FlaskConical],
+  'Check weeds': ['Weeds', Shovel],
+  'Recheck weeds': ['Recheck', RefreshCw],
+}
+const daysTo = (date) => Math.round((Date.parse(date) - Date.parse(today())) / 86400000)
+function status(step, closed) {
+  if (step.done) return ['done', 'Done']
+  if (closed) return ['past', 'Not logged']
+  if (step.waiting) return ['due', 'Waiting']
+  if (step.activity !== 'Harvest' && step.last && today() > step.last) return ['late', 'Late']
+  const wait = daysTo(step.date)
+  if (wait > 0) return ['next', wait === 1 ? 'Tomorrow' : 'In ' + wait + ' days']
+  return wait < -14 && !step.last ? ['past', 'Not logged'] : ['due', 'Due']
+}
+
 function Care({ ctx, season: s, farm, log }) {
   const [site, setSite] = useState(null)
+  const [picked, pick] = useState(null)
   const weather = weatherAdvice(site, farm.id, ctx.offline)
   const guide = guidance(s)
   const estimate = harvestEstimate(s)
-  const steps = careWindows(ctx.rows, s)
   const harvests = ctx.rows.filter((x) => x.kind === 'harvest' && seasonOf(x) === s.id)
   const plan = [
-    ...steps,
+    ...careWindows(ctx.rows, s),
     {
       name: harvests.length ? 'Review next picking' : 'Check harvest',
       date: estimate?.first || s.harvest,
@@ -103,70 +122,96 @@ function Care({ ctx, season: s, farm, log }) {
       basis: estimate?.source || 'Recorded date',
     },
   ]
+  const step =
+    plan.find((p) => p.name === picked) ||
+    plan.find((p) => !p.done && (p.waiting || (p.last || p.date) >= today())) ||
+    plan[plan.length - 1]
+  const harvest = step.activity === 'Harvest'
+  const left = daysTo(s.harvest)
+  const span = Date.parse(s.harvest) - Date.parse(s.planted)
+  const done = span > 0 ? Math.min(100, Math.max(0, (100 * (Date.parse(today()) - Date.parse(s.planted))) / span)) : 100
+  const rain = weather.days.reduce((total, d) => total + d.rain_mm, 0)
   return (
-    <>
-      {!s.end && <Weather ctx={ctx} kind="plot" target={farm.id} onSite={setSite} />}
-      <Panel title="Crop calendar" cls="crop-calendar">
-        <p>
-          Planted {fmt(s.planted)} · Expected harvest <b>{fmt(s.harvest)}</b>
-        </p>
-        {!s.end && (
-          <div className="crop-weather">
-            <b>Field conditions</b> {weather.note}
-          </div>
-        )}
-        {plan.map((step) => {
-          const harvest = step.activity === 'Harvest'
-          const due = step.date <= today()
-          const dayForecast = weather.days.find((d) => d.date === (due ? today() : step.date))
-          const action = harvest ? 'harvest' : 'fieldwork'
+    <Panel
+      title="Crop calendar"
+      cls="crop-calendar"
+      action={
+        <b className="crop-pill">
+          {s.end ? 'Closed' : left > 0 ? left + (left === 1 ? ' day' : ' days') + ' to harvest' : 'Harvest time'}
+        </b>
+      }
+    >
+      <div className="crop-progress" aria-hidden="true">
+        <i style={{ width: done + '%' }} />
+      </div>
+      <div className="crop-dates">
+        <small>Planted {fmt(s.planted)}</small>
+        <small>Harvest {fmt(s.harvest)}</small>
+      </div>
+      <div className="step-rail">
+        {plan.map((p) => {
+          const [tone, label] = status(p, !!s.end)
+          const [short, Icon] = stepLook[p.name] || ['Harvest', Wheat]
           return (
-            <div key={step.name} className="care-step">
-              <div className={'step-icon ' + (step.done ? 'complete' : due && !s.end ? 'due' : '')}>
-                {step.done ? <Check size={16} /> : <CalendarDays size={16} />}
-              </div>
-              <div>
-                <b>{step.name}</b>
-                <small>
-                  {fmt(step.date)}
-                  {step.last && step.last !== step.date ? ' – ' + fmt(step.last) : ''} · {step.basis}
-                </small>
-                <p>{guide[harvest ? 2 : step.activity === 'Weeding' ? 0 : 1]}</p>
-                {!s.end && !step.done && dayForecast && (
-                  <small>
-                    {due ? 'Today' : fmt(step.date)} · {num(dayForecast.rain_mm)} mm forecast.{' '}
-                    {dayForecast.rain_mm >= 10
-                      ? harvest
-                        ? 'Plan sheltered drying.'
-                        : step.activity === 'Weeding'
-                          ? 'Wait if soil sticks to tools.'
-                          : 'Check runoff risk before feeding.'
-                      : 'Check actual field conditions.'}
-                  </small>
-                )}
-                {step.done && (
-                  <button className="link" onClick={() => ctx.open('detail', step.done)}>
-                    Logged {fmt(step.done.date)}
-                  </button>
-                )}
-              </div>
-              {!step.done && !s.end && (
-                <button
-                  className="secondary"
-                  onClick={() => log(action, harvest ? {} : { activity: step.activity })}
-                >
-                  Log
-                </button>
-              )}
-            </div>
+            <button
+              key={p.name}
+              className={'step-tab ' + tone}
+              aria-pressed={p === step}
+              onClick={() => pick(p.name)}
+            >
+              <span className="step-icon">{p.done ? <Check size={20} /> : <Icon size={20} />}</span>
+              <b>{short}</b>
+              <small>{label}</small>
+            </button>
           )
         })}
-        <p className="crop-note">
-          These are scouting dates. Log emergence to refine checks. Follow soil-test advice, product labels
-          and harvest intervals before applying inputs or picking.
-        </p>
-      </Panel>
-    </>
+      </div>
+      <div className="step-card">
+        <div>
+          <b>{step.name}</b>
+          <small>
+            {step.waiting
+              ? step.basis
+              : fmt(step.date) + (step.last && step.last !== step.date ? ' – ' + fmt(step.last) : '')}
+          </small>
+        </div>
+        {step.done ? (
+          <button className="link" onClick={() => ctx.open('detail', step.done)}>
+            View log
+          </button>
+        ) : (
+          !s.end && (
+            <button
+              className="primary"
+              onClick={() =>
+                log(
+                  harvest ? 'harvest' : 'fieldwork',
+                  harvest ? {} : { activity: step.waiting ? 'Emergence' : step.activity },
+                )
+              }
+            >
+              {step.waiting ? 'Log emergence' : 'Log'}
+            </button>
+          )
+        )}
+        <details key={step.name}>
+          <summary>Tips</summary>
+          <p>{guide[harvest ? 2 : step.activity === 'Weeding' ? 0 : 1]}</p>
+          <p>{step.basis}</p>
+          <p>Follow soil-test advice, product labels and harvest intervals.</p>
+        </details>
+      </div>
+      {!s.end && (
+        <details className="crop-weather">
+          <summary>
+            <CloudSun size={18} />
+            {!weather.days.length ? 'Weather' : rain ? num(round(rain)) + ' mm rain ahead' : 'Dry ahead'}
+          </summary>
+          <p>{weather.note}</p>
+          <Weather ctx={ctx} kind="plot" target={farm.id} onSite={setSite} />
+        </details>
+      )}
+    </Panel>
   )
 }
 
@@ -524,8 +569,13 @@ function Farm({ ctx, farm, farms }) {
               {pending.length} expense(s) awaiting approval, excluded from costs
             </button>
           )}
-          {owner && <Money stats={stats} area={season?.acres} finished={!!season?.end} />}
-          {season && <Care key={id} ctx={ctx} season={season} farm={farm} log={log} />}
+          {season && <Care key={'care-' + id} ctx={ctx} season={season} farm={farm} log={log} />}
+          {owner && (
+            <details className="crop-fold" key={'money-' + id}>
+              <summary>Money: {kes(stats.profit)} profit</summary>
+              <Money stats={stats} area={season?.acres} finished={!!season?.end} />
+            </details>
+          )}
           {owner && (season?.end || stats.kg > 0) && <Rotation ctx={ctx} farm={farm} history={history} />}
           {work.length > 0 && (
             <Panel title="Fieldwork" action={<b>{num(sum(work, (r) => r.hours))} hours logged</b>}>
@@ -546,7 +596,7 @@ function Farm({ ctx, farm, farms }) {
               ))}
             </Panel>
           )}
-          <FarmLog ctx={ctx} items={entries} title="Season records" key={id} />
+          <FarmLog ctx={ctx} items={entries} title="Season records" key={'log-' + id} />
         </>
       )}
       {owner && unassigned.length > 0 && (

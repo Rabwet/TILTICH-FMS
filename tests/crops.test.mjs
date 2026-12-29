@@ -233,3 +233,15 @@ test('a newer picking invalidates an older rotation test and a same-day retest t
   add('soil', { ...soil, drainage: 'Waterlogged' })
   assert.deepEqual(choices(), [])
 })
+test('potato weed check waits for emergence, then has a 10 to 20 day window', () => {
+  const { add, rows, farm } = fixture()
+  const s = add('planting', { plot: farm.id, variety: 'Potatoes', planted: day(now, -30) })
+  const check = () => careWindows(rows, s).find((x) => x.name === 'Check weeds')
+  assert.equal(check().waiting, true)
+  assert.equal(check().date, null)
+  assert.equal(careWindows(rows, s).some((x) => x.name === 'Recheck weeds'), false)
+  const at = { enterprise: 'Crops', plot: farm.id, season: s.id, date: day(now, -5) }
+  add('fieldwork', { ...at, activity: 'Emergence' })
+  assert.equal(check().date, day(now, 5))
+  assert.equal(check().last, day(now, 15))
+})

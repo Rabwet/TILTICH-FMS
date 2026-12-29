@@ -243,9 +243,20 @@ export function careWindows(rows, s) {
   const feedDate = s.feedOn || day(base, pulse ? 10 : cereal ? 21 : potato ? 18 : 14)
   const weeds = history.filter((x) => x.activity === 'Weeding')
   const feed = history.filter((x) => x.activity === 'Fertilizer')
+  // Potato weed checks are dated from logged emergence, never from planting.
+  const waiting = potato && !emerged && !s.weedOn && !weeds[0]
+  const span = potato && emerged && !s.weedOn ? day(emerged, 20) : undefined
   const label = s.weedOn ? 'Grower plan' : emerged ? 'From emergence' : 'From planting. Confirm growth stage.'
   const list = [
-    { activity: 'Weeding', date: weedDate, name: 'Check weeds', basis: label, done: weeds[0] },
+    {
+      activity: 'Weeding',
+      date: waiting ? null : potato && !emerged && !s.weedOn ? weeds[0].date : weedDate,
+      last: span,
+      waiting,
+      name: 'Check weeds',
+      basis: waiting ? 'Waiting for emergence' : label,
+      done: weeds[0],
+    },
     {
       activity: 'Fertilizer',
       date: feedDate,
@@ -255,13 +266,16 @@ export function careWindows(rows, s) {
     },
     {
       activity: 'Weeding',
-      date: day(weeds[0]?.date || weedDate, pulse ? 21 : 17),
+      date: waiting ? null : day(weeds[0]?.date || weedDate, pulse ? 21 : 17),
       name: 'Recheck weeds',
       basis: 'Inspect regrowth before another pass.',
       done: weeds[1],
     },
   ]
-  return list.filter((x) => x.date <= s.harvest).sort((a, b) => a.date.localeCompare(b.date))
+  // Undated steps: keep only the first check, shown at the top.
+  return list
+    .filter((x) => x.waiting || (x.date && x.date <= s.harvest))
+    .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
 }
 
 const keys = {
@@ -780,7 +794,7 @@ export function reminders(rows, now = today()) {
         push(s.harvest, 'Review final harvest - ' + s.variety, 'Crops', farm.name, undefined, s)
       if (s.harvest >= now)
         for (const w of careWindows(rows, s))
-          if (!w.done && w.date >= now) push(w.date, w.name + ' - ' + detail, 'Crops', w.basis, undefined, s)
+          if (!w.done && w.date && w.date >= now) push(w.date, w.name + ' - ' + detail, 'Crops', w.basis, undefined, s)
     }
   return list.sort((a, b) => a.date.localeCompare(b.date))
 }
