@@ -33,41 +33,44 @@ export const withheld = (rows, cow, date) =>
   rows.some((r) => r.kind === 'event' && r.cow === cow && r.date <= date && r.until >= date)
 export const isReview = (r) => r.review === 'Pending'
 export const visible = (rows) => rows.filter((r) => !r.void && !r.review)
+// Explicit fields keep future financial and audit data private by default.
+const fieldRecords = new Set(['cow','event','milk','block','plucking','hive','inspection','plot','planting','fieldwork','seasonEnd','harvest','stock','movement','task'])
+const fieldKeys = new Set(('id kind date enterprise name tag breed birth lactation lineage status cow event sire provider due until product session sold home calf discard acres bushes variety pruned interval block kg total_kg receipt centre type site strength hive queen brood stores pests planted maturityDays harvest zone weedOn feedOn plot season activity startTime hours input qty unit conditions outcome stored opening threshold stock direction assigned done version withdrawal_conflict').split(' '))
 export function workerView(rows) {
-  return visible(rows)
-    .filter(
-      (r) =>
-        !['expense', 'income', 'contact', 'payout', 'labour', 'draft', 'weight', 'teaMonth', 'soil', 'cropSale'].includes(
-          r.kind,
-        ),
-    )
-    .map((r) =>
-      Object.fromEntries(
-        Object.entries(r).filter(
-          ([k]) =>
-            !(r.imported && k === 'notes') &&
-            ![
-              'owner',
-              'location',
-              'unitCost',
-              'fee',
-              'price',
-              'homePrice',
-              'cost',
-              'amount',
-              'method',
-              'reference',
-              'photo',
-              'rates',
-              'author',
-              'submittedBy',
-              'completedBy',
-              'source',
-              'serial',
-            ].includes(k),
-        ),
-      ),
-    )
+  return visible(rows).filter(r=>fieldRecords.has(r.kind)).map(r=>{
+    const safe = Object.fromEntries(Object.entries(r).filter(([k,v])=>fieldKeys.has(k) && ['number','string','boolean'].includes(typeof v)))
+    if(r.kind==='milk')safe.yields=(r.yields||[]).map(({cow,litres})=>({cow,litres}))
+    if(r.kind==='cow' && r.photoRefs) safe.photoRefs=Object.fromEntries(Object.entries(r.photoRefs).filter(([k,v])=>['front','side'].includes(k)&&typeof v==='string'))
+    return safe
+  })
+}
+
+export const maxWithdrawalDays=90
+function checkWithdrawal(date,until) {
+  assert(validDate(date) && date<=today() && validDate(until) && until>=date && until<=day(date,maxWithdrawalDays),'Check the withdrawal date.')
+}
+export function withdrawalMatches(rows) {
+  const live=visible(rows)
+  const milk=byKind(live,'milk')
+  const matches=[]
+  for(const t of byKind(live,'event')){
+    if(!t.until)continue
+    const cow=live.find(r=>r.id===t.cow&&r.kind==='cow')
+    for(const m of milk){
+      if(m.date<t.date||m.date>t.until)continue
+      const y=m.yields?.find(x=>x.cow===t.cow&&x.litres>0)
+      if(y)matches.push({t,m,cow,litres:y.litres})
+    }
+  }
+  return matches
+}
+export function flagWithdrawals(rows){
+ const grouped=new Map()
+ for(const {m,t} of withdrawalMatches(rows)){
+   if(!grouped.has(m.id))grouped.set(m.id,[])
+   grouped.get(m.id).push(t.id)
+ }
+ return rows.map(r=>r.kind==='milk'?{...r,withdrawal_conflict:grouped.has(r.id),treatment_ids:grouped.get(r.id)||[]}:r)
 }
 
 function assert(ok, message = 'Check all required fields.') {
@@ -140,6 +143,89 @@ export const numeric = (v, positive = false) =>
   (!positive || v > 0) &&
   v <= 1e9 &&
   round(v) === v
+
+// Keep a full crew within the cloud gateway's 65,000-character activity envelope.
+export const teaKgLimit = 10000
+export const dairyBreeds = [
+  'Friesian', 'Holstein', 'Holstein Friesian', 'Ayrshire', 'Jersey', 'Guernsey',
+  'Brown Swiss', 'Fleckvieh', 'Sahiwal', 'Boran', 'Zebu', 'Crossbreed', 'Other', 'Unspecified',
+]
+const uuidText = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+export function cowTag(cow) {
+  const tag = String(cow?.tag ?? '').trim()
+  return tag && !uuidText.test(tag) ? tag : 'Untagged'
+}
+const capitalized = (s) => s?.trim().replace(/^./u, c => c.toUpperCase())
+const canonicalBreed = (s) => {
+  if (typeof s !== 'string') return s
+  const name = s.trim().replace(/\bfr(?:e|ie)sian\b/gi, 'Friesian')
+  return dairyBreeds.find(b => b.toLowerCase() === name.toLowerCase()) || name
+}
+// Read old spellings without changing the original event log or photo references.
+export function displayRecord(row) {
+  switch (row.kind) {
+    case 'cow': return { ...row, breed: canonicalBreed(row.breed) }
+    case 'block': return { ...row, name: capitalized(row.name) }
+    case 'hive': return { ...row, site: capitalized(row.site) }
+    case 'plucking':
+    case 'payout': return { ...row, centre: pluckerCentre(row.centre) || row.centre }
+    default: return row
+  }
+}
+export const pluckerNameLimit = 100
+export const pluckerRowLimit = 200
+export function pluckerCentre(centre) {
+  const label = typeof centre === 'string' && centre.trim().toLowerCase()
+  if (label === 'ktda') return 'KTDA'
+  if (label === 'green leaf') return 'Green leaf'
+}
+// The legacy fallback applies to imports, old snapshots and pre-migration offline caches.
+export const initialTeaRates = Object.freeze({ KTDA: 10, 'Green leaf': 8 })
+export function pluckerRate(centre,date,rows=[]) {
+  const name = pluckerCentre(centre)
+  if (!name) return
+  let latest
+  if (date) for (const r of rows) {
+    if (r.kind==='teaRate' && !r.void && pluckerCentre(r.centre)===name && r.effective_from<=date &&
+        (!latest || r.effective_from>latest.effective_from)) latest=r
+  }
+  return latest?.rate_per_kg ?? initialTeaRates[name]
+}
+export function pluckerWage(kg, centre, date, rows) {
+  const rate = pluckerRate(centre,date,rows)
+  const weight = Number(kg)
+  return rate && Number.isFinite(weight) && weight > 0 ? round(weight * rate) : 0
+}
+
+function weighIn(r, { pluckers = [], total_kg },rows) {
+  // Old and new spellings must compare equally, including receipt retries.
+  r.centre = pluckerCentre(r.centre)
+  const rate = pluckerRate(r.centre,r.date,rows)
+  r.rate_per_kg=rate
+  assert(rate, 'Choose KTDA or Green leaf as the buying centre.')
+  assert(
+    Array.isArray(pluckers) && pluckers.length <= pluckerRowLimit,
+    'Enter up to ' + pluckerRowLimit + ' pluckers per weigh-in.',
+  )
+  r.pluckers = []
+  for (const row of pluckers) {
+    assert(row && typeof row === 'object' && !Array.isArray(row), 'Check the plucker details.')
+    const { name = '', kg } = row
+    assert(typeof name === 'string', 'Check the plucker name.')
+    if (!name.trim() && (kg == null || kg === '')) continue
+    assert(name.trim() && name.trim().length <= pluckerNameLimit, 'Enter a valid plucker name.')
+    assert(numeric(kg), 'Enter each plucker weight in kg with up to two decimal places.')
+    assert(kg <= teaKgLimit, 'A plucker weight cannot exceed 10,000 kg.')
+    // Never persist pay, rates or other fields supplied by an untrusted client.
+    r.pluckers.push({ name: name.trim(), kg, rate_per_kg: rate, wage: round(kg*rate) })
+  }
+  // A centre can report a different weight. Wages always use the named weights.
+  r.kg ??= total_kg ?? sum(r.pluckers, (p) => p.kg)
+  assert(r.kg <= teaKgLimit, 'The weigh-in total cannot exceed 10,000 kg.')
+  r.total_kg = r.kg
+  r.total_wages = sum(r.pluckers, (p) => p.wage)
+}
+
 // The original plot id also identifies its first planting. Later crops get new
 // ids, so a rename, another planting or a late sync cannot move old yields.
 export const farmZones = [
@@ -280,7 +366,7 @@ export function careWindows(rows, s) {
 
 const keys = {
   cow: 'name tag breed birth lactation lineage status',
-  event: 'cow event sire provider due until',
+  event: 'cow event sire provider due until product',
   milk: 'session yields sold home calf discard price homePrice',
   block: 'name acres bushes variety pruned interval',
   plucking: 'block kg centre receipt plucker',
@@ -303,7 +389,7 @@ const keys = {
   expense: 'plot season name amount method reference category inputQty inputUnit unitPrice',
   contact: 'name role phone email location account',
 }
-function add(input, rows, owner) {
+function add(input, rows, owner, previous) {
   const kind = input.kind
   assert(
     Object.hasOwn(keys, kind) && (owner || workerKinds.includes(kind)),
@@ -393,6 +479,8 @@ function add(input, rows, owner) {
   switch (kind) {
     case 'cow':
       need('status', 'breed')
+      r.breed = canonicalBreed(r.breed)
+      if (r.breed !== canonicalBreed(previous?.breed)) choice('breed', dairyBreeds)
       if (r.lactation !== undefined) num('lactation')
       if (r.tag) assert(!rows.some((x) => x.kind === 'cow' && x.tag === r.tag), 'Ear tag already registered.')
       break
@@ -400,8 +488,7 @@ function add(input, rows, owner) {
       ref('cow')
       need('event')
       if (['Insemination', 'Bull service'].includes(r.event)) r.due = day(r.date, 280)
-      if (r.event === 'Antibiotic treatment') assert(r.until >= r.date, 'Enter the last withdrawal day.')
-      else delete r.until
+      if(r.event==='Antibiotic treatment'||r.until)checkWithdrawal(r.date,r.until)
       break
     case 'milk': {
       choice('session', ['AM', 'PM'])
@@ -436,6 +523,7 @@ function add(input, rows, owner) {
       break
     }
     case 'block':
+      r.name = capitalized(r.name)
       assert(r.acres || r.bushes, 'Enter acreage or bush count.')
       if (r.acres != null) num('acres', true)
       if (r.bushes != null) num('bushes', true)
@@ -444,19 +532,28 @@ function add(input, rows, owner) {
       break
     case 'plucking':
       ref('block')
-      num('kg', true)
       need('centre', 'receipt')
+      weighIn(r, input, rows)
+      num('kg', true)
       assert(
-        !rows.some((x) => x.kind === 'plucking' && x.receipt === r.receipt && x.centre === r.centre),
+        !rows.some(
+          (x) =>
+            x.kind === 'plucking' &&
+            x.receipt === r.receipt &&
+            pluckerCentre(x.centre) === r.centre,
+        ),
         'This receipt already exists.',
       )
       break
     case 'payout':
       need('centre', 'payment')
+      r.centre = pluckerCentre(r.centre)
+      assert(r.centre, 'Choose KTDA or Green leaf as the buying centre.')
       assert(validMonth(r.billing), 'Choose a delivery month.')
       break
     case 'hive':
       need('type', 'site')
+      r.site = capitalized(r.site)
       if (!r.strength && input.status === 'Inactive') r.strength = 'Inactive'
       choice('strength', [...colonyStrengths, 'Inactive', 'Absconded'])
       r.status = hiveStatus(r)
@@ -639,6 +736,14 @@ export function change(all, m, owner) {
   if (m.cowPhotos !== undefined)
     assert(owner && m.op === 'amend' && rows.some((r) => r.id === m.target && r.kind === 'cow'),
       'Only owners can edit animal photos.')
+  if (m.op === 'update_rates') {
+    assert(owner,'Only the owner may do this.')
+    const centre=pluckerCentre(m.centre)
+    assert(centre && validDate(m.effective_from) && m.effective_from>='1900-01-01','Choose a centre and valid effective date.')
+    assert(numeric(m.rate_per_kg,true) && m.rate_per_kg<=10000,'Enter a rate from 0.01 to 10,000 with up to two decimal places.')
+    assert(!rows.some(x=>x.kind==='teaRate' && x.centre===centre && x.effective_from===m.effective_from),'A rate already exists for this centre and date.')
+    return {id:m.id,kind:'teaRate',date:today(),centre,effective_from:m.effective_from,rate_per_kg:m.rate_per_kg,updated_by:'Owner'}
+  }
   if (m.op === 'add') return { ...add(m.data, rows, owner), id: m.id }
   const r = all.find((x) => x.id === m.target && !x.void)
   assert(r, 'Record no longer available.')
@@ -647,6 +752,18 @@ export function change(all, m, owner) {
     return { ...r, done: today() }
   }
   assert(owner, 'Only the owner may do this.')
+  if(m.op==='correct_treatment'){
+    assert(r.kind==='event' && r.until && !r.review,'Choose a treatment with a withdrawal date.')
+    assert((r.version||0)===m.version,'Treatment changed. Reopen the latest record.')
+    assert(typeof m.reason==='string' && m.reason.trim() && m.reason.length<=500,'Enter a correction reason.')
+    checkWithdrawal(m.date,m.until)
+    const revised={...r, date:m.date,until:m.until,version:m.version+1,correction_reason:m.reason.trim()}
+    for(const k of ['product','notes'])if(Object.hasOwn(m,k)){
+      assert(typeof m[k]==='string' && m[k].length<=500,'Check product and notes.')
+      revised[k]=m[k].trim()
+    }
+    return revised
+  }
   if (m.op === 'amend') {
     assert(
       ['cow', 'hive', 'block', 'plot', 'contact'].includes(r.kind),
@@ -657,6 +774,7 @@ export function change(all, m, owner) {
       { ...m.data, kind: r.kind, date: r.date || today() },
       rows.filter((x) => x.id !== r.id),
       true,
+      r,
     )
     if(r.kind==='plot'){
       if (all.some(x=>!x.void && x.plot===r.id)) {
@@ -724,7 +842,7 @@ export function change(all, m, owner) {
   }
   if (m.op === 'void') {
     assert(
-      !r.imported && !registries.includes(r.kind) && !r.until && !r.review,
+      !r.imported && r.kind!=='teaRate' && !registries.includes(r.kind) && !r.until && !r.review,
       'This record cannot be voided.',
     )
     if(r.kind==='planting')assert(!all.some(x=>!x.void && x.review!=='Rejected' && x.season===r.id),'This season has linked records.')
@@ -754,7 +872,11 @@ export function reminders(rows, now = today()) {
       return
     list.push({ date, name, enterprise, detail, target, ...(crop?{plot:crop.plot,season:crop.id}:{}) })
   }
-  for (const t of planned) if (!t.done) push(t.date, t.name, t.enterprise, t.assigned, t.id)
+  for (const t of planned) if (!t.done) {
+    const cow = t.enterprise === 'Dairy' && t.assigned ? rows.find(c => c.kind === 'cow' && c.id === t.assigned) : null
+    const detail = cow || (t.enterprise === 'Dairy' && uuidText.test(t.assigned)) ? cowTag(cow) : t.assigned
+    push(t.date, t.name, t.enterprise, detail, t.id)
+  }
   for (const c of byKind(rows, 'cow')) {
     const events = rows.filter((x) => x.cow === c.id).sort((a, b) => b.date.localeCompare(a.date))
     const service = events.find((e) => ['Insemination', 'Bull service', 'Calving'].includes(e.event))
@@ -766,7 +888,7 @@ export function reminders(rows, now = today()) {
         [service.due, 'Expected calving'],
       ]) {
         if (d >= now && !events.some((e) => e.date >= service.date && e.event === label))
-          push(d, label + ' · ' + c.name, 'Dairy', c.id)
+          push(d, label + ' · ' + c.name, 'Dairy', cowTag(c))
       }
     }
     for (const e of events)
@@ -779,7 +901,7 @@ export function reminders(rows, now = today()) {
       .map((x) => x.date)
       .sort()
       .at(-1)
-    if (last) push(day(last, block.interval), 'Pluck ' + block.name, 'Tea', block.interval + '-day round')
+    if (last) push(day(last, block.interval), 'Pluck ' + capitalized(block.name), 'Tea', block.interval + '-day round')
   }
   for (const farm of byKind(rows, 'plot'))
     for (const s of seasons(rows, farm.id)) {

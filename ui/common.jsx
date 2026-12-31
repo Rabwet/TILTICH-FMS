@@ -17,7 +17,7 @@ import {
   Printer,
 } from 'lucide-react'
 import { TeaShoot, Bee } from './art'
-import { period, today, milkTotal, round, byKind, sum } from '../domain.mjs'
+import { period, today, cowTag, pluckerCentre, pluckerRate, milkTotal, round, byKind, sum } from '../domain.mjs'
 
 export const num = (x) => (x == null ? '—' : x.toLocaleString('en-KE', { maximumFractionDigits: 2 }))
 export const kes = (n) => (n == null ? 'Pending' : 'KES ' + num(n))
@@ -96,8 +96,8 @@ export const label = (r, rows) =>
     milk: r.session + ' milking',
     event: r.event + ' · ' + named(rows, r.cow),
     teaMonth: 'Tea delivery · ' + monthName(r.month || '2026-01'),
-    plucking: 'Tea delivery · ' + r.centre,
-    payout: r.centre + ' · ' + r.payment,
+    plucking: 'Tea delivery · ' + (pluckerCentre(r.centre) || r.centre),
+    payout: (pluckerCentre(r.centre) || r.centre) + ' · ' + r.payment,
     inspection: 'Inspection · ' + named(rows, r.hive),
     harvest: r.product + ' harvest',
     planting:r.variety+' planting',
@@ -126,14 +126,19 @@ export function teaDetails(rows, m) {
   const r = rows.find((i) => i.kind === 'teaMonth' && i.month === m)
   const logs = inMonth(byKind(rows, 'plucking'), m)
   const part = (key, name) => {
-    const x = logs.filter((i) => i.centre === name)
+    const x = logs.filter((i) => pluckerCentre(i.centre) === name)
     return r?.[key] == null && !x.length ? null : round((r?.[key] || 0) + sum(x, (i) => i.kg))
   }
   const k = part('ktda', 'KTDA'),
-    g = part('green', 'Green Leaf')
+    g = part('green', 'Green leaf')
   const total = k == null && g == null ? null : round((k || 0) + (g || 0))
-  const [a, b] = r?.rates || [10, 8]
-  return { k, g, total, wage: total == null ? null : round(k * a + g * b) }
+  function estimate(key,name,index){
+    const historic = r?.rates?.[index] ?? pluckerRate(name)
+    const delivered = logs.filter(x=>pluckerCentre(x.centre)===name)
+    return round((r?.[key]||0)*historic + sum(delivered,x=>round(x.kg*(x.rate_per_kg ?? x.pluckers?.[0]?.rate_per_kg ?? pluckerRate(name)))))
+  }
+  const kWage=estimate('ktda','KTDA',0), gWage=estimate('green','Green leaf',1)
+  return {k,g,total,kWage,gWage,wage:total==null?null:round(kWage+gWage)}
 }
 export function Modal({ children, title, close, wide }) {
   const ref = useRef()
@@ -160,7 +165,7 @@ export function Modal({ children, title, close, wide }) {
       <section>
         <header>
           <h2>{title}</h2>
-          <button className="icon" aria-label="Close" onClick={close}>
+          <button type="button" className="icon" aria-label="Close" onClick={close}>
             <X />
           </button>
         </header>
@@ -198,7 +203,7 @@ export function PageTitle({ ctx, title, action, monthly, children }) {
         {monthly && <Month ctx={ctx} />}
         {children}
         {action && (
-          <button className="primary" onClick={() => ctx.open(action)}>
+          <button type="button" className="primary" onClick={() => ctx.open(action)}>
             <Plus size={19} />
             {titles[action] || 'Log activity'}
           </button>
@@ -220,7 +225,7 @@ export function Panel({ title, children, action, cls = '' }) {
 }
 export function More({ onClick, text = 'View all' }) {
   return (
-    <button className="link" onClick={onClick}>
+    <button type="button" className="link" onClick={onClick}>
       {text} <ArrowRight size={15} />
     </button>
   )
@@ -242,16 +247,18 @@ export function Records({ ctx, items, limit = 20, short = false }) {
         {items.slice(0, n).map((r) => {
           const Icon = iconFor(r)
           return (
-            <button className="record" key={r.id} onClick={() => ctx.open('detail', r)}>
+            <button type="button" className="record" key={r.id} onClick={() => ctx.open('detail', r)}>
               <span className={'tile ' + (r.kind === 'expense' ? 'cost' : r.enterprise || '')}>
                 <Icon size={19} />
               </span>
               <span className="stretch">
                 <b>{label(r, ctx.rows)}</b>
+                {r.withdrawal_conflict && <small className="withdrawal-flag">Withdrawal conflict</small>}
                 <small>
                   {!r.date && !r.month
-                    ? r.id
+                    ? (r.kind === 'cow' ? cowTag(r) : kinds[r.kind] || '—')
                     : fmt(r.date || r.month, r.date ? undefined : { month: 'short', year: 'numeric' })}
+                  {r.kind === 'task' && !r.done && r.date < today() && <span className="overdue late">Overdue</span>}
                   {r.plot && ' / '+named(ctx.rows,r.plot)}
                   {r.season==='between' && ' / Between seasons'}
                   {r.season && r.season!=='between' && ' / '+(ctx.rows.find(s=>s.id===r.season)?.variety||'Season')}
@@ -261,14 +268,14 @@ export function Records({ ctx, items, limit = 20, short = false }) {
                 </small>
               </span>
               {r.enterprise && <span className={'tag ' + r.enterprise}>{r.enterprise}</span>}
-              <strong>{quantity(r)}</strong>
+              <strong>{String(quantity(r) ?? '').trim() || '—'}</strong>
               <ChevronRight size={15} />
             </button>
           )
         })}
       </div>
       {n < items.length && (
-        <button className="link more" onClick={() => set(n + limit)}>
+        <button type="button" className="link more" onClick={() => set(n + limit)}>
           Show more ({items.length - n})
         </button>
       )}
@@ -310,11 +317,11 @@ export function download(name, table) {
 export function Export({ name, table }) {
   return (
     <>
-      <button className="secondary" onClick={() => download(name, table)}>
+      <button type="button" className="secondary" onClick={() => download(name, table)}>
         <FileDown size={17} />
         CSV
       </button>
-      <button className="secondary" onClick={() => window.print()}>
+      <button type="button" className="secondary" onClick={() => window.print()}>
         <Printer size={17} />
         Print / PDF
       </button>

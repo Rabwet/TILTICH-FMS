@@ -54,7 +54,7 @@ function Metrics({ ctx, litres }) {
           up = v >= p,
           Arrow = up ? ArrowUpRight : ArrowDownRight
         return (
-          <button
+          <button type="button"
             className={'metric m' + i}
             key={title}
             onClick={() =>
@@ -167,7 +167,7 @@ function Chart({ ctx, litres, setLitres }) {
           <i />
           {fmt(m, { month: 'long' })}
         </span>
-        <button aria-pressed={compare} onClick={() => setCompare(!compare)}>
+        <button type="button" aria-pressed={compare} onClick={() => setCompare(!compare)}>
           <i className={compare ? 'dashed' : 'box'}></i>
           {compare ? fmt(shift(m, -1), { month: 'long' }) : 'Compare last month'}
         </button>
@@ -293,7 +293,7 @@ function Breakdown({ ctx }) {
       title="Expense breakdown"
       cls="breakdown"
       action={
-        <button
+        <button type="button"
           className="icon small"
           aria-label="Open expenses"
           onClick={() => ctx.go('Finance', 'Expenses')}
@@ -315,7 +315,7 @@ function Breakdown({ ctx }) {
           </div>
           <div className="labels">
             {items.map(([k, v], i) => (
-              <button key={k} onClick={() => ctx.go('Finance', 'Expenses')}>
+              <button type="button" key={k} onClick={() => ctx.go('Finance', 'Expenses')}>
                 <i style={{ background: palette[i] }} />
                 {k === 'Labor / Workers' ? 'Labour' : k}
                 <b>{Math.round((100 * v) / total)}%</b>
@@ -332,7 +332,7 @@ export function Calendar({ ctx, limit }) {
   return tasks.length ? (
     <div>
       {tasks.map((t, i) => (
-        <button
+        <button type="button"
           className="due"
           key={i}
           onClick={() =>
@@ -349,6 +349,7 @@ export function Calendar({ ctx, limit }) {
             {t.date.slice(-2)}
           </span>
           <span className="stretch">
+            {t.date < today() && <span className="overdue late">Overdue</span>}
             <b>{t.name}</b>
             <small>
               {t.enterprise}

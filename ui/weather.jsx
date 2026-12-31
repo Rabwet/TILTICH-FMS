@@ -16,6 +16,13 @@ function conditions(code, hour) {
   return [Cloud, 'Precipitation']
 }
 
+// Multiple farm ledgers can open together. Share one in-flight weather read per account snapshot.
+const inFlight = new WeakMap()
+function readForecast(rows) {
+  if(!inFlight.has(rows)) inFlight.set(rows, api("weather").finally(()=>inFlight.delete(rows)))
+  return inFlight.get(rows)
+}
+
 // Only the Sites server can request these summaries. Do not persist them on a shared phone.
 export function Weather({ ctx, kind, target, onSite }) {
   const [sites, set] = useState(null)
@@ -32,7 +39,7 @@ export function Weather({ ctx, kind, target, onSite }) {
       if (busy || document.hidden) return
       busy = true
       try {
-        const data = await api('weather')
+        const data = await readForecast(ctx.rows)
         if (!Array.isArray(data)) throw Error()
         if (active) { set(data); fail(false) }
       } catch {
@@ -61,7 +68,7 @@ export function Weather({ ctx, kind, target, onSite }) {
     if (ctx.offline || (sites && !list.length)) return null
     return <div className="weather-wait" role="status">
       <Cloud size={18} />{error ? 'Weather unavailable' : 'Updating weather…'}
-      {error && <button className="link" onClick={() => { fail(false); tryAgain(attempt + 1) }}>Retry</button>}
+      {error && <button type="button" className="link" onClick={() => { fail(false); tryAgain(attempt + 1) }}>Retry</button>}
     </div>
   }
   const observed = Date.parse(site.observed_at)
@@ -97,10 +104,10 @@ export function Weather({ ctx, kind, target, onSite }) {
           {c && <small>{old ? 'Last reading · '+fmt(local.toISOString().slice(0,10),{day:'numeric',month:'short'})+' ' : ''}{stamp} EAT</small>}
           <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
         </div>
-        {error && !ctx.offline && <button className="icon" aria-label="Retry weather" onClick={()=>tryAgain(attempt+1)}><RefreshCw size={17}/></button>}
+        {error && !ctx.offline && <button type="button" className="icon" aria-label="Retry weather" onClick={()=>tryAgain(attempt+1)}><RefreshCw size={17}/></button>}
       </div>
       {!old && forecast.length > 0 && <>
-        <button className="forecast-toggle" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+        <button type="button" className="forecast-toggle" aria-expanded={expanded} onClick={() => expand(!expanded)}>
           Forecast <ChevronDown size={15}/>
         </button>
         {expanded && <div className="forecasts">

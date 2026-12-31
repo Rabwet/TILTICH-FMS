@@ -31,6 +31,8 @@ import {
   stockLevel,
   colonyStrengths,
   cropNames,
+  day, maxWithdrawalDays,
+  dairyBreeds,
   farmZones, workTypes, cropCategories, seasons, seasonOf, inStore,
   cropProfile,
   harvestEstimate,
@@ -55,6 +57,7 @@ import {
 import { api } from './store'
 import { accountErrors, EntryForm, Field } from './fields'
 import { CowPhotoFields } from './cow-photo-fields'
+import { TeaFields, TeaIntro, teaDelivery } from './tea-fields'
 
 const date = (key, title, value) => [key, title, 'date', value]
 const text = (key, title, value) => [key, title, 'text', value]
@@ -94,7 +97,7 @@ const fields = {
   cow: [
     text('name', 'Name or animal ID'),
     text('tag?', 'Ear tag'),
-    text('breed', 'Breed'),
+    options('breed', 'Breed', [['', 'Choose breed'], ...dairyBreeds]),
     options('status', 'Status', ['Milking', 'Dry', 'Heifer', 'Calf', 'Pregnant', 'Active', 'Unspecified']),
     date('birth?', 'Birth date'),
     number('lactation?', 'Lactation number'),
@@ -126,15 +129,9 @@ const fields = {
     date('pruned?', 'Last pruned'),
     number('interval', 'Plucking interval (days)', 10),
   ],
-  plucking: [
-    options('block', 'Tea block', 'block'),
-    number('kg', 'Green leaf (kg)'),
-    options('centre', 'Buying centre', ['KTDA', 'Green Leaf']),
-    text('receipt', 'Receipt number'),
-    text('plucker?', 'Pluckers'),
-  ],
+  plucking: [options('block', 'Tea block', 'block')],
   payout: [
-    options('centre', 'Buying centre', ['KTDA', 'Green Leaf']),
+    options('centre', 'Buying centre', ['KTDA', 'Green leaf']),
     options('payment', 'Type', ['Monthly', 'Annual bonus']),
     ['billing', 'Delivery month', 'month'],
     ...payment,
@@ -308,7 +305,7 @@ function makeFields(kind, v, owner, rows) {
   if (kind === 'event') {
     if (['Insemination', 'Bull service'].includes(v.event || 'Insemination'))
       list.push(text('sire?', 'Sire'), text('provider?', 'Provider'))
-    if (v.event === 'Antibiotic treatment') list.push(date('until', 'Last withdrawal day'))
+    if (['Antibiotic treatment','Other treatment'].includes(v.event)) list.push(text('product?', 'Treatment product'),date(v.event==='Antibiotic treatment'?'until':'until?', 'Last withdrawal day'))
   }
   if (kind === 'movement' && !owner) list[1] = options('direction', 'Movement', ['Use'])
   if (kind === 'harvest') {
@@ -346,7 +343,7 @@ function Input({ field, rows, values, update, kind }) {
     attrs.readOnly=true
   }
   const choices = Array.isArray(type)
-    ? type
+    ? key === 'breed' && v && !dairyBreeds.includes(v) ? [...type, v] : type
     : registries.includes(type)
       ? byKind(rows, type).map((r) => [r.id, r.name])
       : null
@@ -383,7 +380,8 @@ function Input({ field, rows, values, update, kind }) {
         <input
           type={type}
           {...attrs}
-          min={type === 'number' ? '0' : undefined}
+          min={key==='until'?values.date:type === 'number' ? '0' : undefined}
+          max={key==='until'&&validDate(values.date)?day(values.date,maxWithdrawalDays):undefined}
           step={type === 'number' ? '.01' : undefined}
           inputMode={type === 'number' ? 'decimal' : undefined}
           minLength={type === 'password' ? 10 : undefined}
@@ -555,6 +553,7 @@ export function Form({ ctx, kind, initial = {} }) {
         data.harvest = estimate.harvest
       }
       if (form.get('notes')?.trim()) data.notes = form.get('notes')
+      if (kind === 'plucking') Object.assign(data, teaDelivery(form, initial.plucker))
       if (kind === 'milk')
         data.yields = byKind(rows, 'cow')
           .filter((c) => v[c.id] !== undefined && v[c.id] !== '')
@@ -599,10 +598,11 @@ export function Form({ ctx, kind, initial = {} }) {
   }
   return (
     <Modal title={title} close={close}>
+      {kind === 'plucking' && <TeaIntro owner={owner} />}
       {missing ? (
         <Empty text={'Register a ' + (missing === 'cow' ? 'cow' : missing) + ' first.'}>
           {owner && (
-            <button className="primary" onClick={() => open(missing)}>
+            <button type="button" className="primary" onClick={() => open(missing)}>
               {titles[missing]}
             </button>
           )}
@@ -650,9 +650,6 @@ export function Form({ ctx, kind, initial = {} }) {
           {['milk', 'harvest'].includes(kind) && owner && (
             <p>Enter a sale price only for money received. Home use is valued separately.</p>
           )}
-          {kind === 'plucking' && (
-            <p>Enter new deliveries only. Monthly workbook totals are already included.</p>
-          )}
           {kind === 'expense' && (
             <p>{owner ? 'Log a paid expense.' : 'The owner will review this expense before posting.'}</p>
           )}
@@ -667,6 +664,7 @@ export function Form({ ctx, kind, initial = {} }) {
                 {kind === 'milk' && i === 1 && <MilkGrid {...{ rows, values: v, update }} />}
               </React.Fragment>
             ))}
+            {kind === 'plucking' && <TeaFields initial={initial} owner={owner} rows={rows} date={v.date}/>}
             {['plot','planting'].includes(kind) && list.some(([k])=>k==='variety') && <HarvestEstimate plot={v} />}
             {!special && (
               <Field className="full" label="Notes" optional>
@@ -727,7 +725,7 @@ export function Quick({ ctx }) {
       {quick
         .filter(([key]) => ctx.owner || workerKinds.includes(key))
         .map(([k, Icon]) => (
-          <button key={k} onClick={() => ctx.open(k)}>
+          <button type="button" key={k} onClick={() => ctx.open(k)}>
             <Icon />
             {titles[k]}
           </button>
@@ -753,7 +751,9 @@ export function Detail({ ctx, item: r }) {
     inputQty:'Quantity bought',inputUnit:'Purchase unit',unitPrice:'Unit price (KES)',startTime:'Start time (EAT)',
     plot:'Crop farm',season:'Season',ph:'Soil pH', stored:'Stored at harvest (kg)',unitCost:'Cost per unit (KES)',
     maturityDays: 'Days to maturity',
-    kg: 'Weight (kg)',
+    kg: r.kind === 'plucking' ? 'Total (kg)' : 'Weight (kg)',
+    plucker: 'Plucker note',
+    total_wages: 'Total wages',
     price: 'Unit price (KES)',
     fee: 'Fee (KES)',
     check: 'Check date',
@@ -762,7 +762,7 @@ export function Detail({ ctx, item: r }) {
     until: 'Last withdrawal day',
     month: 'Period',
     ktda: 'KTDA (kg)',
-    green: 'Green Leaf (kg)',
+    green: 'Green leaf (kg)',
     home: 'Home use',
     discard: 'Set aside',
     amount: 'Amount (KES)',
@@ -773,15 +773,13 @@ export function Detail({ ctx, item: r }) {
   const fields = Object.entries(r).filter(
     ([k, x]) =>
       x != null && !(estimated && k === 'harvest') &&
-      !['photo', 'photoRefs', 'name', 'kind', 'rates', 'yields', 'imported', 'day'].includes(k),
+      !(r.kind === 'plucking' && (k === 'total_kg' || (!owner && ['plucker', 'total_wages'].includes(k)))) &&
+      !['withdrawal_conflict','treatment_ids','edited_by','correction_reason','photo', 'photoRefs', 'name', 'kind', 'rates', 'yields', 'pluckers', 'imported', 'day'].includes(k),
   )
-  // Long notes and registration metadata should not cover the animal.
-  const belowPhoto = ([k]) =>
-    side && (['notes', 'lineage', 'submittedBy', 'uploadedAt', 'author', 'version'].includes(k) ||
-      (k === 'id' && !r.imported))
-  const extra = fields.filter(belowPhoto)
   function detail([k, x]) {
     let value = registries.includes(k) ? named(rows, x) : String(x)
+    if (r.kind === 'task' && k === 'date' && !r.done && x < today()) value = fmt(x) + ' · Overdue'
+    if (r.kind === 'plucking' && k === 'total_wages') value = 'KSh ' + num(x)
     if(k==='season'){
       const s=seasons(rows,r.plot).find(x=>x.id===r.season)
       value=s?s.variety+' / '+s.planted:'Between seasons'
@@ -796,12 +794,17 @@ export function Detail({ ctx, item: r }) {
   }
   return (
     <Modal title={label(r, rows)} close={close}>
+      {r.withdrawal_conflict && <p className="warn" role="alert">Withdrawal conflict · Check this milk session against the treatment history.</p>}
       {estimated && <HarvestEstimate plot={r} />}
-      <dl
-        className={side ? 'cow-details' : undefined}
-        style={side ? { '--cow-photo': `url("${side}")` } : undefined}
-      >
-        {fields.filter((field) => !belowPhoto(field)).map(detail)}
+      {side && <figure className="animal-profile"><img src={side} alt={`Side profile of ${r.name || r.tag || "animal"}`} /></figure>}
+      <dl className={side ? "cow-details" : undefined}>
+        {fields.map(detail)}
+        {owner && r.kind === 'plucking' && r.pluckers?.map((entry, index) => (
+          <React.Fragment key={index}>
+            <dt>{entry.name}</dt>
+            <dd>{num(entry.kg)} kg × KSh {num(entry.rate_per_kg)} = KSh {num(entry.wage)}</dd>
+          </React.Fragment>
+        ))}
         {r.kind === 'stock' && (
           <>
             <dt>Available</dt>
@@ -817,13 +820,12 @@ export function Detail({ ctx, item: r }) {
           </React.Fragment>
         ))}
       </dl>
-      {extra.length > 0 && <dl className="cow-additional">{extra.map(detail)}</dl>}
       {r.imported && <p>Imported from the farm workbook.</p>}
       {r.photo &&
         (photo.startsWith('data:') ? (
           <img className="photo" src={photo} alt="Receipt" />
         ) : (
-          <button
+          <button type="button"
             className="link"
             onClick={() =>
               api('photo?id=' + r.id)
@@ -835,6 +837,13 @@ export function Detail({ ctx, item: r }) {
             {photo || 'View receipt'}
           </button>
         ))}
+      {owner && r.until && (ctx.treatmentAudit||[]).filter(a=>a.record_id===r.id).map(a=>
+        <details key={a.mutation} className="audit-detail">
+          <summary>Correction · {new Date(a.edited_at).toLocaleString('en-KE')}</summary>
+          <p>{a.edited_by} · {a.reason}</p>
+          {[['Before',a.previous_values],['After',a.new_values]].map(([label,v])=>
+            <p key={label}><b>{label}</b> {fmt(v.date)} – {fmt(v.until)} · {v.product || '—'} · {v.notes || '—'}</p>)}
+        </details>)}
       {related.length > 0 && (
         <>
           <h3>History</h3>
@@ -842,20 +851,23 @@ export function Detail({ ctx, item: r }) {
         </>
       )}
       <footer>
+        {owner && r.kind==='event' && r.until && !r.review && (
+          <button type="button" className="primary" onClick={()=>open('correct_treatment',r)}>Correct treatment</button>
+        )}
         {owner && registries.includes(r.kind) && r.kind !== 'stock' && (
-          <button className="primary" onClick={() => open(r.kind, r)}>
+          <button type="button" className="primary" onClick={() => open(r.kind, r)}>
             Edit details
           </button>
         )}
         {r.kind === 'task' && !r.done && (
-          <button className="primary" onClick={() => submit({ op: 'complete', target: r.id })}>
+          <button type="button" className="primary" onClick={() => submit({ op: 'complete', target: r.id })}>
             Mark complete
           </button>
         )}
         {owner && r.enterprise==='Crops' && !r.review && (['expense','labour'].includes(r.kind)||r.kind==='movement' && r.direction==='Use') &&
-          <button className="secondary" onClick={()=>open('allocate',r)}>{r.plot?'Change allocation':'Assign to farm'}</button>}
+          <button type="button" className="secondary" onClick={()=>open('allocate',r)}>{r.plot?'Change allocation':'Assign to farm'}</button>}
         {owner && r.kind === 'expense' && r.status !== 'Paid' && !r.review && (
-          <button
+          <button type="button"
             className="primary"
             onClick={() =>
               open('settle', {
@@ -869,12 +881,12 @@ export function Detail({ ctx, item: r }) {
           </button>
         )}
         {owner && ['milk', 'harvest'].includes(r.kind) && r.sold > 0 && !r.price && (
-          <button className="primary" onClick={() => open('price', r)}>
+          <button type="button" className="primary" onClick={() => open('price', r)}>
             Confirm sale
           </button>
         )}
-        {owner && !r.imported && !registries.includes(r.kind) && !r.until && !r.review && (
-          <button
+        {owner && !r.imported && r.kind!=='teaRate' && !registries.includes(r.kind) && !r.until && !r.review && (
+          <button type="button"
             className="secondary danger"
             onClick={() => (confirm ? submit({ op: 'void', target: r.id }) : ask(true))}
           >
@@ -884,10 +896,10 @@ export function Detail({ ctx, item: r }) {
         )}
         {r.review && owner && (
           <>
-            <button className="secondary" onClick={() => submit({ op: 'reject', target: r.id })}>
+            <button type="button" className="secondary" onClick={() => submit({ op: 'reject', target: r.id })}>
               Reject
             </button>
-            <button className="primary" onClick={() => submit({ op: 'approve', target: r.id })}>
+            <button type="button" className="primary" onClick={() => submit({ op: 'approve', target: r.id })}>
               Approve
             </button>
           </>

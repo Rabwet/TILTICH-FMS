@@ -1,0 +1,3 @@
+/dist/** -text
+/windows/src/*.ico binary
+/windows/src/*.png binary

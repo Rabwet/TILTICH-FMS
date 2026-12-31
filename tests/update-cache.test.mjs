@@ -12,7 +12,7 @@ async function install(stale) {
   const cache = {
     async addAll(paths) { assert.ok(paths.includes('/app.js')); assert.ok(paths.includes('/app.css')) },
     async match(path) {
-      const data = path === '/app.js' ? (stale ? Buffer.from('old') : js) : css
+      const data = path === '/app.js' ? (stale ? Buffer.from('old') : js) : path === '/app.css' ? css : readFileSync(new URL('../dist' + path, import.meta.url))
       return new Response(data)
     },
   }
@@ -22,7 +22,7 @@ async function install(stale) {
   let completion
   events.get('install')({ waitUntil: (p) => { completion = p } })
   if (stale) {
-    await assert.rejects(completion, /Release assets are still updating/)
+    await assert.rejects(completion, /Release files are still updating/)
     assert.equal(skip, 0)
     assert.deepEqual(deleted, [cacheName])
   } else {

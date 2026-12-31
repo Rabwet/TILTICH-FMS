@@ -1,6 +1,6 @@
 import { confirmation, exchange } from './registration'
 import { change } from '../domain.mjs'
-import { actor, api, local, lock, key, pending, project, drain, registerRetry, clearCowPhotos } from './queue'
+import { actor, api, local, lock, key, pending, project, drain, registerRetry, clearCowPhotos, annotate, discardFailed, payloadOf, pauseKey } from './queue'
 export { api }
 
 export function farmStore(update) {
@@ -44,13 +44,13 @@ export function farmStore(update) {
                 login: true,
                 cloud,
                 notice:
-                  'Account confirmed. Ask the farm owner to approve your account, then sign in again.',
+                  'Your Google account is waiting for the primary owner’s approval. Sign in again after approval.',
               })
           } catch (e) {
             update({
               login: true,
               cloud,
-              error: e.status ? e.message : 'Request a fresh sign-in link and open it in this browser.',
+              error: e.status ? e.message : 'Open Google sign-in again in this browser.',
             })
           }
           return
@@ -83,7 +83,7 @@ export function farmStore(update) {
   }
   async function refresh(role, login = false) {
     const previous = state
-    const query = previous
+    const query = previous?.build18
       ? '?role=' + role + '&actor=' + encodeURIComponent(actor(previous)) + '&since=' + previous.rev
       : ''
     const fresh = await api('state' + query)
@@ -93,7 +93,7 @@ export function farmStore(update) {
       const stored = await local('state')
       if (!login && actor(stored) !== actor(fresh))
         throw Object.assign(Error('Account changed.'), { status: 401 })
-      state = { ...(login ? {} : stored), ...fresh, lastSync: Date.now() }
+      state = { ...(login ? {} : stored), ...fresh, build18:true, lastSync: Date.now() }
       if (!state.rows) throw Error('Missing farm records.')
       await local('state', state)
       queue = await pending(state)
@@ -102,12 +102,19 @@ export function farmStore(update) {
     error = ''
     emit()
   }
+  let retryTimer
+  function schedule(at) {
+    clearTimeout(retryTimer)
+    if (!Number.isFinite(at)) return
+    retryTimer = setTimeout(sync, Math.max(0, Math.min(2147483647, at - Date.now())))
+  }
   async function sync() {
     if (!state) return
     if (fetching) {
       again = true
       return
     }
+    schedule()
     if (expired()) {
       state = null
       error = 'Sign in again to continue. Pending entries are stored on this device.'
@@ -117,7 +124,9 @@ export function farmStore(update) {
     fetching = true
     try {
       const role = state.role
-      await drain(state)
+      const due = await drain(state)
+      schedule(due)
+      if (due <= Date.now() + 8000) registerRetry()
       await refresh(role)
     } catch (e) {
       if (e.status === 401) {
@@ -127,7 +136,10 @@ export function farmStore(update) {
         await local('device', null)
         await local('herd-photos', null)
         await clearCowPhotos()
-      } else if (e.status && e.status < 500 && e.status !== 429) error = e.message
+      } else if (e.status === 429 || e.status === 403) {
+        error = e.message
+        schedule(e.until ?? Date.now() + (e.retryAfter || 60000))
+      } else if (e.status && e.status < 500) error = e.message
       else {
         offline = true
         if (queue.length) registerRetry()
@@ -149,7 +161,8 @@ export function farmStore(update) {
       if (!base || actor(base) !== actor(state)) throw Error('Reload to refresh your account.')
       const m = {
         ...payload,
-        id: crypto.randomUUID(),
+        // A correction keeps the local ID and ordering so references stay valid.
+        id: replaceId || crypto.randomUUID(),
         role: base.role,
         actor: actor(base),
         savedAt: Date.now(),
@@ -157,19 +170,32 @@ export function farmStore(update) {
       const before = await pending(base)
       if (replaceId && !before.some((m) => m.id === replaceId && m.problem))
         throw Error('This entry has already been handled.')
-      const q = before.filter((x) => x.id !== replaceId)
-      change(project(base, q), m, base.role === 'Owner')
-      await local(key(base), [...q, m])
+      change(project(base, before), m, base.role === 'Owner')
+      const updated = annotate(replaceId ? before.map((x) => x.id === replaceId ? m : x) : [...before, m])
+      await local(key(base), updated)
       state = base
-      queue = [...q, m]
+      queue = updated
     })
     emit()
     registerRetry()
     sync()
   }
+  async function retry(id) {
+    if (!state || expired()) return
+    await lock(async () => {
+      const latest = await pending(state)
+      queue = annotate(latest.map((x) =>
+        x.id === id && x.problem && !x.missing_parent ? payloadOf(x) : x))
+      await local(key(state), queue)
+    })
+    error = ''
+    emit()
+    registerRetry()
+    return sync()
+  }
   async function discard(id) {
     await lock(async () => {
-      queue = (await pending(state)).filter((x) => !(x.id === id && x.problem))
+      queue = discardFailed(await pending(state), id)
       await local(key(state), queue)
     })
     error = ''
@@ -186,9 +212,16 @@ export function farmStore(update) {
       if (!result.code) throw Error('Check your sign-in details.')
       await local('device', result.code)
     } else await api('login', data)
-    history.replaceState(null, '', '/')
+    let target='/'
+    try {
+      if(data.jwt && sessionStorage.getItem('tiltich-approval-review')==='Settings') target='/#Settings'
+      sessionStorage.removeItem('tiltich-approval-review')
+    } catch {}
+    history.replaceState(null, '', target)
     state = null
     await refresh(data.role, true)
+    const pause = await local(pauseKey(state))
+    if (pause?.status === 403) await local(pauseKey(state), null)
     channel?.postMessage('account')
     navigator.storage?.persist?.().catch(() => {})
     sync()
@@ -197,6 +230,7 @@ export function farmStore(update) {
     if ((await pending(state)).length) throw Error('Sync pending entries before signing out.')
     const owner = cloud && state.role === 'Owner' && !state.account
     await api('logout', {})
+    schedule()
     await lock(async () => {
       await local('state', null)
       await local('device', null)
@@ -234,5 +268,5 @@ export function farmStore(update) {
   setInterval(() => {
     if (!document.hidden) sync()
   }, 20000)
-  return { boot, login, logout, submit, sync, discard }
+  return { boot, login, logout, submit, sync, discard, retry }
 }

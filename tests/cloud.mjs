@@ -21,7 +21,10 @@ async function api(path, headers = {}, body, expected = 200) {
   return json
 }
 for (const w of (await api('state', owner)).workers) await api('worker', owner, { revoke: w.id })
-const fake = 'fixture-verified'
+const {base: issuer} = await import('../tiltich-online/src/config.mjs')
+const provider = method=>'fixture.'+Buffer.from(JSON.stringify({iss:issuer+'/auth/v1',sub:'990135c3-0f52-4226-8232-928586c48234',amr:[{method}]})).toString('base64url')+'.test'
+const fake=provider('oauth')
+await api('account', {}, {jwt:provider('magiclink')},403)
 await api('account', {}, { jwt: 'unverified' }, 403)
 let res = await api('account', {}, { jwt: fake })
 assert(res.pending && !res.code)
@@ -56,7 +59,7 @@ const [a, b] = await Promise.all(
     return { code, auth, state, slot, pin }
   }),
 )
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--disable-background-networking'] })
 const errors = []
 async function phone({ slot, pin }) {
   const context = await browser.newContext({
@@ -105,7 +108,7 @@ try {
   assert.equal(await count(), 0)
   console.log('Two independent offline phones saved three entries, one reloaded before reconnect.')
   await Promise.all([one.context.setOffline(false), two.context.setOffline(false)])
-  await Promise.all([one, two].map(({ p }) => p.locator('.status-bar').waitFor({ state: 'detached' })))
+  await Promise.all([one, two].map(({ p }) => p.locator('button.status-bar').waitFor({ state: 'detached' })))
   assert.equal(await count(), 3)
   const rows = (await api('state', owner)).rows
   assert.equal(rows.find((r) => r.name === prefix + ' task one').author, a.state.name)
@@ -142,6 +145,13 @@ try {
   await api('photo?id=' + image.id, a.auth, undefined, 403)
   console.log('Replay, account separation and private receipt tests passed.')
   await one.context.setOffline(true)
+  // Finish any older drains and hold the outbox while injecting the synthetic invalid row.
+  await one.p.evaluate(()=>new Promise(ready=>{
+    navigator.locks.request('tiltich-drain',()=>new Promise(release=>{
+      window.releaseTestDrain=release
+      ready()
+    }))
+  }))
   await record(one, 'retry after conflict')
   await record(one, 'independent entry')
   const qname = 'queue-' + a.state.actor
@@ -164,14 +174,15 @@ try {
     qname,
   )
   await one.context.setOffline(false)
+  await one.p.evaluate(()=>window.releaseTestDrain())
   await one.p.getByText(/entry needs attention/).waitFor()
   assert.equal(await count(), 4)
   console.log('A rejected change stayed on the phone and did not block a later entry.')
-  await one.p.locator('.status-bar').click()
+  await one.p.locator('button.status-bar').click()
   await one.p.getByText('Correct entry').click()
   await one.p.locator('[name=enterprise]').selectOption('Tea')
   await one.p.getByRole('button', { name: 'Save', exact: true }).click()
-  await one.p.locator('.status-bar').waitFor({ state: 'detached' })
+  await one.p.locator('button.status-bar').waitFor({ state: 'detached' })
   assert.equal(await count(), 5)
   console.log('Corrected entry synced.')
   const pc = await browser.newContext({ extraHTTPHeaders: owner, viewport: { width: 390, height: 844 } })
@@ -197,8 +208,8 @@ try {
   await api('worker', owner, { slot: 6, name: 'Exceeds limit', pin: '5927' }, 422)
   await api('worker', owner, { slot: 5, name: 'Bad pin', pin: '941' }, 422)
   assert.equal((await api('state', owner)).workers.length, 5)
-  for (let i = 0; i < 5; i++) await api('pin', {}, { slot: 3, pin: '9954' }, 401)
-  await api('pin', {}, { slot: 3, pin: '0382' }, 401)
+  for (let i = 0; i < 5; i++) await api('pin', {}, { slot: 3, pin: '9954' }, i===4?429:401)
+  await api('pin', {}, { slot: 3, pin: '0382' }, 429)
   await api('worker', owner, { slot: 3, reset: worker3.actor, pin: '0887' })
   await api('state', third, null, 401)
   await api('pin', {}, { slot: 3, pin: '0382' }, 401)

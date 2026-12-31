@@ -8,6 +8,14 @@ export function AccessPanel({ ctx }) {
   const [prompt, show] = useState(null),
     [error, fail] = useState(''),
     [busy, wait] = useState(false)
+  const [mail,setMail]=useState('')
+  async function testMail(){
+    if(!confirm('Send a test email to the primary owner?')) return
+    wait(true)
+    try { const result=await api('approval-mail-test',{}); setMail(result.message||'Test email accepted.') }
+    catch(e) {setMail(e.status?e.message:'Reconnect to test email.')}
+    finally{wait(false)}
+  }
   const workers = ctx.workers || []
   const free = slots.filter((i) => !workers.some((w) => w.slot === i))
   function open(value) {
@@ -37,7 +45,7 @@ export function AccessPanel({ ctx }) {
         <Panel
           title="Worker access"
           action={
-            <button className="primary" disabled={busy || !free.length} onClick={() => open({})}>
+            <button type="button" className="primary" disabled={busy || !free.length} onClick={() => open({})}>
               Add worker
             </button>
           }
@@ -62,11 +70,11 @@ export function AccessPanel({ ctx }) {
                   <b>{w?.name || 'Available'}</b>
                   <small>{w?.locked ? 'Temporarily locked' : 'Worker ' + i}</small>
                 </span>
-                <button className="secondary" disabled={busy} onClick={() => open(w || { slot: i })}>
+                <button type="button" className="secondary" disabled={busy} onClick={() => open(w || { slot: i })}>
                   {w ? 'Reset PIN' : 'Assign'}
                 </button>
                 {w && (
-                  <button
+                  <button type="button"
                     className="secondary danger"
                     disabled={busy}
                     onClick={() => {
@@ -95,6 +103,8 @@ export function AccessPanel({ ctx }) {
       )}
       {ctx.owner && ctx.primary && (
         <Panel title="Farm accounts">
+          <button type="button" disabled={busy||ctx.offline} className="secondary" onClick={testMail}>Test approval email</button>
+          {mail&&<p role="status">{mail}</p>}
           <p>
             Approve only people you trust with full owner access, including finances, contacts and worker
             passes. Use worker passes for field staff.
@@ -107,7 +117,7 @@ export function AccessPanel({ ctx }) {
                 <small>{m.approved ? 'Owner access' : 'Awaiting approval'}</small>
               </span>
               {!m.approved && (
-                <button
+                <button type="button"
                   disabled={busy}
                   className="secondary"
                   onClick={() => {
@@ -124,7 +134,7 @@ export function AccessPanel({ ctx }) {
                   Approve
                 </button>
               )}
-              <button
+              <button type="button"
                 disabled={busy}
                 className="secondary danger"
                 onClick={() => {

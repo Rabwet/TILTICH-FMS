@@ -1,6 +1,8 @@
-import { AuthClient } from '@supabase/auth-js'
 import { base, publishable } from '../tiltich-online/src/config.mjs'
-const redirect = () => location.origin + '/'
+const redirect = () => {
+  try{ if(location.hash==='#Settings')sessionStorage.setItem('tiltich-approval-review','Settings') }catch{}
+  return location.origin+'/'
+}
 let client
 // PKCE confirmation links must survive navigation. Keep provider tokens in memory only.
 const memory = new Map()
@@ -15,7 +17,11 @@ const storage = {
     if (k.endsWith('-code-verifier')) localStorage.removeItem(k)
   },
 }
-export function auth() {
+// Workers sign in through the farm API. Load the provider SDK only for a
+// Google sign-in, including a return from the PKCE callback.
+export async function auth() {
+  if (client) return client
+  const { AuthClient } = await import('@supabase/auth-js')
   return (client ||= new AuthClient({
     url: base + '/auth/v1',
     headers: { apikey: publishable },
@@ -27,10 +33,19 @@ export function auth() {
     storage,
   }))
 }
-export async function providers() {
-  const r = await fetch(base + '/auth/v1/settings', { headers: { apikey: publishable }, cache: 'no-store' })
+const googleEnabled = typeof TILTICH_ENABLE_GOOGLE === 'undefined' || TILTICH_ENABLE_GOOGLE === true
+export async function providers(signal) {
+  if (!googleEnabled) return { google: false }
+  const r = await fetch(base + '/auth/v1/settings', {
+    headers: { apikey: publishable },
+    cache: 'no-store',
+    signal,
+  })
   if (!r.ok) throw Error('Unable to check sign-in options.')
-  return (await r.json()).external
+  const { external } = await r.json()
+  return {
+    google: googleEnabled && external?.google === true,
+  }
 }
 export function confirmation() {
   const query = new URLSearchParams(location.search)
@@ -39,37 +54,22 @@ export function confirmation() {
 export async function exchange() {
   const code = new URLSearchParams(location.search).get('code')
   history.replaceState(null, '', '/')
-  if (!code) throw Error('Link unavailable.')
-  return verified(await auth().exchangeCodeForSession(code))
+  if (!code) throw Error('Sign-in unavailable.')
+  const client = await auth()
+  return verified(await client.exchangeCodeForSession(code))
 }
 export async function verified({ data, error }) {
-  if (error || !data?.session?.access_token) throw error || Error('Confirm your account first.')
+  if (error || !data?.session?.access_token) throw error || Error('Complete Google sign-in.')
   // A verified access token is exchanged for a revocable device session by the server.
   const jwt = data.session.access_token
   memory.clear()
   return jwt
 }
-export async function startEmail(email) {
-  const { error } = await auth().signInWithOtp({
-    email,
-    options: { emailRedirectTo: redirect(), shouldCreateUser: true },
-  })
-  if (error) throw error
-}
 export async function startGoogle() {
-  const { error } = await auth().signInWithOAuth({
+  const client = await auth()
+  const { error } = await client.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: redirect() },
   })
   if (error) throw error
-}
-export async function startPhone(phone) {
-  const { error } = await auth().signInWithOtp({
-    phone,
-    options: { channel: 'sms', shouldCreateUser: true },
-  })
-  if (error) throw error
-}
-export async function confirmPhone(phone, token) {
-  return verified(await auth().verifyOtp({ phone, token, type: 'sms' }))
 }

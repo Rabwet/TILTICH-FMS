@@ -1,19 +1,25 @@
-# Tiltich Smart Farm
+# Tiltich Smart Farm · v30
 
-Open [Tiltich Smart Farm](https://tiltich-smart-farm.nosh-6705.chatgpt.site/) on a phone or PC. **Start Tiltich.cmd** opens the same shared farm. The computer can be off while the phones sync. The hosted app uses a Cloudflare Worker and Supabase for shared records, private receipt images and confirmed accounts. The previous D1 database is an archive.
+[Open the shared farm](https://tiltich-smart-farm.nosh-6705.chatgpt.site/) · [Download Windows x64](https://github.com/Rabwet/TILTICH-FMS/raw/main/windows/releases/Tiltich-Smart-Farm-v30-Windows-x64.zip) · [Windows guide](windows/README.md)
 
-## Set up each phone online
+The Windows v30 app opens the same farm as the mobile web app. The shared farm uses Sites and Supabase. It runs independently of your Windows computer.
+
+## Windows 10 and 11
+
+Extract the ZIP and open **Tiltich-Smart-Farm-v30.exe**. The executable is unsigned. Check the SHA-256 in the package. If upgrading, reconnect the previous app, wait for uploads to finish and close it first. Owners can select **Google sign-in** in the toolbar and continue in their browser. Workers can enter their assigned number and PIN directly in the app. The browser and desktop keep separate sessions and queues.
+
+## Phone setup
 
 1. Open the link or scan **Tiltich-phone.png**. The QR code contains the public sign-in address only. In Chrome on Android use **Install app** or **Add to Home screen**. In Safari on iPhone use **Share → Add to Home Screen**. Open the installed icon while still connected. Use a normal browser profile on a phone with a screen lock.
-2. As owner, choose **Owner sign-in with ChatGPT**. Use the ChatGPT account that owns the Site. The original local password applies only to the Windows copy.
+2. For owner access choose **Continue with Google**. The primary owner must approve a new Google account before it can see farm data. Reopen the same browser profile after approval.
 3. In **Settings → Worker access**, assign one of five passes. Enter the worker’s name and a four-digit PIN twice. Give them their assigned number (1–5) and PIN privately. They choose **Worker PIN** under **Sign-in method**, select their number and enter the PIN. After five incorrect attempts the pass locks for 15 minutes. A PIN reset invalidates existing sessions and preserves the worker identity for queued records.
 4. Open the cloud icon and confirm **Ready for offline use**. Save entries normally in the field. Each save first writes to this phone. On reconnect Tiltich uploads pending entries automatically. If the browser pauses background work, reopen the installed app with internet. Keep it open until the cloud icon shows zero pending. **Settings → Recent worker uploads** shows the owner who logged records. Worker expenses and task suggestions require owner approval.
 5. For a sync issue, open the cloud icon. Read the reason, choose **Correct entry** for a rejected addition and save the corrected entry. Discard only confirmed mistakes. Other valid entries continue to upload. Do not uninstall the app, clear browser data, switch profiles or revoke a pass with outstanding entries. A cached account can work offline for up to 30 days after sign-in. Sign in again with the same account if requested.
 6. For a lost phone, use **Settings → Worker access → Revoke**. Revocation blocks new online requests. Data already cached on a disconnected phone cannot be remotely erased. Use **Reset PIN** to keep the same worker identity. Reserve **Revoke** for workers who no longer need access. Keep regular exports of the cloud records in a separate safe location.
 
-See [Provider setup](SUPABASE.md) for account approval, email, Google and SMS configuration.
+See [Account setup](SUPABASE.md) for owner approvals, worker access and storage.
 
-## Original Windows copy
+## Legacy Windows archive
 
 The original 204 database rows were copied and verified on 20 December 2026. **Open local archive.cmd** starts the original SQLite pilot on this PC using Node.js 24. It has separate accounts and storage. It does not receive cloud updates. Make new entries in the hosted app. Before retiring an old browser profile, check the old local queue and reconcile any outstanding changes with the shared farm.
 
@@ -21,7 +27,7 @@ The original 204 database rows were copied and verified on 20 December 2026. **O
 
 - Review the seven imported animals in **Dairy herd**. Some have different owners or locations in the source. Open a card to correct its details or add the remaining animals. Use separate sessions for morning and evening. Leave unmilked animals blank. A zero records an observed zero.
 - Check breeding and treatment dates against farm records before using reminders. The app uses the recorded check date where available. Otherwise it schedules checks 21 and 60 days from service, forecasts calving after 280 days and schedules dry-off 60 days before that forecast. Milk alerts compare a cow's latest AM or PM entry with available entries for the same session over the prior seven calendar days. The alert threshold is a drop greater than 20%. The app cannot detect an unrecorded treatment. The last withdrawal day is inclusive.
-- Add tea blocks, hives, plots and opening stock in their respective screens before logging activities. Do not re-enter deliveries that are included in the imported monthly tea totals. Tea wages are estimates at the workbook rates of KES 10/kg for KTDA and KES 8/kg for Green Leaf.
+- Add tea blocks, hives, plots and opening stock in their respective screens before logging activities. Do not re-enter deliveries that are included in the imported monthly tea totals. Check the effective rates before recording weigh-ins. Review monthly totals and export CSV in **Plucker Payout Summary**.
 - Enter **paid** expenses once. Worker expenses and suggested tasks appear under **Review queue**. Open an item to approve or reject it. Follow-up suggestions are generated by date rules on this computer. No external AI service is connected.
 - Open **Reports** to export the monthly cash summary and posted entries as CSV. Use **Print / PDF** and choose your browser's Save as PDF destination for a PDF. Use **Activity records** to filter and export operational records by month. Open a new activity to void a mistake and enter a replacement. The app protects imported history, registration records and withdrawal events from voiding.
 
@@ -47,20 +53,17 @@ See [Provider setup](SUPABASE.md) for account approval, email, Google and SMS co
 
 ## Development
 
-Run `npm ci` and `npm run build` in the repository root before using the hosted worker. The build generates `tiltich-online/src/assets.json` and `tiltich-online/worker/index.js`. Both files can contain private photos and stay out of Git.
+Use Node.js 24 or later with the locked dependencies. The release snapshot comes from Sites v30. The server, the public assets and the separately maintained React source have different build paths.
 
-A clean checkout starts with blank herd photos and supports uploads in **Edit details**. To include the original photos in a private deployment, restore the private `herd-photos/animals.json` and WebP files locally before building. The JSON maps each permanent animal ID to a filename stem, for example `{"example-id":"example"}` uses `example-front.webp` and `example-side.webp`. Keep the mapping, images and compiled worker in private storage. Check that the expected photos are present before publishing a farm build.
+- `npm run build` checks the SHA-256 of all 24 files in `tiltich-online/public-v30.json` and assembles the hosted worker from the pinned `dist/` assets and `tiltich-online/src/`. The generated asset map and worker can embed private media. Both stay outside Git.
+- `npm run build:ui` compiles the editable React source into `output/ui/`. Later hosted changes were available as bundles. The editable UI incorporates those changes but the compiled output is not byte-identical to the hosted release. This command leaves the release untouched.
+- `npm test` rebuilds the worker and runs the automated test suite. For the simulated Google and worker flows use `node tests/registration.mjs`. For cloud integration, start `node tests/phone-server.mjs` and run `node tests/cloud.mjs` in a second terminal with the same working directory. These checks use disposable fixtures. Browser tests need Chrome and Playwright.
+- `npm start` runs the separate SQLite archive server. Avoid entering new farm records there.
+- The [Windows build instructions](windows/README.md) cover compiling, testing and packaging the desktop app.
 
-Run `node build-cloud.mjs` from the project root to regenerate the hosted worker and local build. The deployment checkout is `tiltich-online`. Publish via the Sites workflow, keeping the same project ID and DB binding. Run `node tests/phone-server.mjs` for a disposable PostgreSQL fixture, then run `node tests/registration.mjs` and `node tests/cloud.mjs` with Playwright available. Never use live accounts or internet endpoints for fixture writes. The local development server below uses the original database.
+A public checkout has an empty original photo map. Keep the original herd photo mapping, private images, database files, environment values and generated server files outside Git. Publishing a public checkout over the live site could remove access to original images. Confirm private media, bindings and backups separately before a deployment. The versioned migrations in this repository include already applied history. Do not replay them against the shared farm.
 
-`ui/` contains the React interface and service worker. `domain.mjs` provides shared validation, reminders and reporting. `server.mjs` implements the local API and SQLite transactions. `build.mjs` bundles scripts, styles, icons and the DM Sans font locally. Rebuild after changing source. Reload once more if the previous service worker still controls the open tab.
-
-```powershell
-npm ci
-npm run build
-npm test
-npm start
-```
+## Local archive tools
 
 The supplied workbook has already been imported on this PC. For a separate clean installation, the one-time importer needs Python with openpyxl. Import before the first launch. It refuses an existing non-empty records table. The script expects the supplied workbook's sheet names and row layout.
 

@@ -1,0 +1,89 @@
+/* Dark appearance: semantic surfaces, readable state colours and low-glare navigation. */
+@media screen {
+  html[data-theme=dark] {
+    color: #edf3ef; --deep: #edf3ef; --bg: #111814; --surface: #1b2520;
+    --inset: #151e19; --hover: #26372e; --line: #37493f; --muted-edge: #627c6c;
+    --green: #98dcb0; --accent: #a5e4b9; --faint: #b3c5b9;
+    --soft: #253d30; --track: #384c40; --fill: #8bd6a4;
+    --warning-bg: #40321e; --warning-fg: #ffda9d;
+    --dark-nav: #151f1a; --dark-raised: #222f27; --dark-action: #9adcb0;
+    --dark-action-ink: #112c1d; --dark-error: #ffb8a5;
+  }
+  html[data-theme=dark] :is(aside,.topbar,.phone-nav) {
+    background: var(--dark-nav); border-color: var(--line);
+  }
+  html[data-theme=dark] aside :is(.brand small,h4) {color: var(--faint)}
+  html[data-theme=dark] aside :is(nav button,.settings) {color: #d2dfd6}
+  html[data-theme=dark] aside :is(nav button,.settings):hover {background: var(--hover);color: var(--deep)}
+  html[data-theme=dark] aside :is(nav button,.settings)[aria-current],
+  html[data-theme=dark] .phone-nav [aria-current]:not(.log-button) {
+    background: var(--soft);color: var(--accent);box-shadow: inset 0 0 0 1px #50725d;
+  }
+  html[data-theme=dark] aside nav button[aria-current] svg {color: var(--accent)}
+  html[data-theme=dark] .count {background: var(--warning-bg); color: var(--warning-fg)}
+  html[data-theme=dark] :is(.panel,.metric,.stats>div,.farm-entry,.registry button,.quick button) {
+    background: var(--surface); border-color: var(--line); color: var(--deep);box-shadow:none;
+  }
+  html[data-theme=dark] .metrics {background:var(--surface)}
+  html[data-theme=dark] .metrics .metric {color:var(--deep)}
+  html[data-theme=dark] :is(.metric,.panel) .art {opacity:.7}
+  html[data-theme=dark] :is(.metric,.registry button,.quick button):hover {background:var(--hover);border-color:var(--muted-edge)}
+  html[data-theme=dark] :is(.panel>p,.appearance-row p,.farm-ledger .care-step p,.crop-stat small,.record small,.due small,.registry small) {color:var(--faint)}
+  html[data-theme=dark] .crop-stat:last-child {background: #254432; color: #eafaef}
+  html[data-theme=dark] .crop-stat:last-child small {color:#c7e8d2}
+  html[data-theme=dark] :is(dialog,dialog>section,dialog footer,.cow-uploads~footer) {background:var(--surface);color:var(--deep)}
+  html[data-theme=dark] dialog {border-color:var(--muted-edge);box-shadow:0 20px 60px #0009}
+  html[data-theme=dark] dialog:has(.tea-intro) {--tea-ink:var(--surface);--tea-panel:var(--inset);--tea-mint:var(--green)}
+  html[data-theme=dark] :is(form input,form select,textarea,.farm-ledger select,.tp-controls select,.month,.filter,.smallselect,.actions select,.secondary,.login .owner-entry) {
+    background:var(--inset);color:var(--deep);border-color:var(--muted-edge);
+  }
+  html[data-theme=dark] :is(form input,form select,textarea,.farm-ledger select)[aria-invalid=true] {border-color:var(--dark-error)}
+  html[data-theme=dark] :is(input,textarea)::placeholder {color:var(--faint);opacity:1}
+  html[data-theme=dark] :is(button,input,select,textarea,a,summary):focus-visible {outline:2px solid var(--fill);outline-offset:3px}
+  html[data-theme=dark] :is(.primary,.phone-nav .log-button,.hive-overview button[aria-pressed=true],.theme-picker button[aria-pressed=true],.tea-pay .tp-export) {
+    background:var(--dark-action);color:var(--dark-action-ink);border-color:transparent;box-shadow:none;
+  }
+  html[data-theme=dark] :is(.primary,.phone-nav .log-button,.hive-overview button[aria-pressed=true],.theme-picker button[aria-pressed=true],.tea-pay .tp-export):hover {
+    background:#b7ebc6;color:var(--dark-action-ink);
+  }
+  html[data-theme=dark] .theme-picker {background:var(--inset);border-color:var(--muted-edge)}
+  html[data-theme=dark] .theme-picker button:not([aria-pressed=true]) {color:var(--faint)}
+  html[data-theme=dark] .theme-picker button:focus-visible {outline-offset:-2px}
+  html[data-theme=dark] :is(.toast,.tip) {background:var(--dark-raised);color:var(--deep);border:1px solid var(--muted-edge)}
+  html[data-theme=dark] :is(.milk-grid,.cow-preview,th,.tile,.tag) {background:var(--dark-raised);color:var(--deep)}
+  html[data-theme=dark] :is(.Dairy,.crop-weather) {background:#243a48;color:#c1dff4}
+  html[data-theme=dark] :is(.Tea,.Crops,.datebox,.avatar,.step-tab.done .step-icon) {background:var(--soft);color:var(--accent)}
+  html[data-theme=dark] :is(.cost,.Apiary,.late,.due .late,.status-bar,.warn,.step-tab.due .step-icon,.step-tab.late .step-icon) {background:var(--warning-bg);color:var(--warning-fg)}
+  html[data-theme=dark] :is(.field-error,.danger,.metric b.negative) {color:var(--dark-error)}
+  html[data-theme=dark] .metrics .metric b.negative, html[data-theme=dark] .metric b.negative {color:var(--dark-error)}
+  html[data-theme=dark] .error {background:#482b27;color:#ffc8b9}
+  html[data-theme=dark] :is(.tea-pay,.tp-dialog) {--tp-card:var(--surface);--tp-stroke:var(--line);--tp-green:var(--green);--tp-faint:var(--faint);background:var(--bg);color:var(--deep)}
+  html[data-theme=dark] .tea-pay :is(.tp-ledger thead th,.tp-ledger tfoot :is(th,td),.tp-ledger .tp-open,.tp-breakdown) {background:var(--dark-raised);color:var(--deep);border-color:var(--line)}
+  html[data-theme=dark] .tea-pay .tp-ledger tfoot td:last-child {color:var(--green)}
+  html[data-theme=dark] .tea-pay .tp-filters button[aria-pressed=true] {background:var(--soft);color:var(--accent);border-color:var(--muted-edge)}
+  html[data-theme=dark] .tea-pay .tp-kpis>div:nth-child(2) {background:var(--soft);border-color:var(--muted-edge)}
+  html[data-theme=dark] :is(.tea-remove:hover,.tea-remove:focus-visible) {color:var(--dark-error)}
+  html[data-theme=dark] .bell i {border-color:var(--dark-nav)}
+  html[data-theme=dark] :is(.shade,dialog::backdrop) {background:#060c08b8}
+}
+
+/* Photographic farm welcome banner: same brand, responsive framing. */
+@media screen {
+  .login .welcome[data-drawn] {
+    background:#103f36 url('/tiltich-login-farm.webp') 25% center / cover no-repeat;
+  }
+  .login .welcome[data-drawn] .valley {display:none}
+  .login .welcome[data-drawn]::after {
+    background:linear-gradient(180deg,rgba(7,29,22,.53),transparent 33%,transparent 70%,rgba(7,29,22,.72)),
+      linear-gradient(120deg,rgba(7,29,22,.26),transparent 54%);
+  }
+  .login .welcome[data-drawn]>.brand {color:#fff;text-shadow:0 2px 8px #071d2266}
+  .login .welcome[data-drawn] .brand small {color:#f1f6ed}
+  .login .welcome[data-drawn] .farm-place {color:#f1f6ed;text-shadow:0 2px 6px #071d22}
+}
+@media screen and (max-width:770px) {
+  .login .welcome[data-drawn] {background-position:center 57%}
+  .login .welcome[data-drawn]::after {
+    background:linear-gradient(130deg,rgba(7,29,22,.53),rgba(7,29,22,.17) 29%,transparent 53%);
+  }
+}

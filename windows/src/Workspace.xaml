@@ -1,0 +1,66 @@
+﻿<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#000000" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+  <Grid.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="#E3E8E6"/>
+      <Setter Property="MinWidth" Value="34"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Margin" Value="1,0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Fill" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Fill" Property="Opacity" Value="0.82"/><Setter TargetName="Fill" Property="Background" Value="#343737"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Fill" Property="Opacity" Value="0.6"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Fill" Property="BorderBrush" Value="#96D8B6"/><Setter TargetName="Fill" Property="BorderThickness" Value="1"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Fill" Property="Opacity" Value="0.33"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Symbol" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/>
+    </Style>
+  </Grid.Resources>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Border x:Name="Bar" BorderBrush="#303332" BorderThickness="0,0,0,1" Background="#131515" Padding="10,5">
+    <DockPanel LastChildFill="True">
+      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+        <Button x:Name="Back" Style="{StaticResource Symbol}" ToolTip="Back" AutomationProperties.Name="Back" Content="&#xE72B;" IsEnabled="False"/>
+        <Button x:Name="Forward" Style="{StaticResource Symbol}" ToolTip="Forward" AutomationProperties.Name="Forward" Content="&#xE72A;" IsEnabled="False"/>
+        <Button x:Name="Reload" Style="{StaticResource Symbol}" ToolTip="Refresh farm" AutomationProperties.Name="Refresh" Content="&#xE72C;"/>
+        <Button x:Name="Home" Style="{StaticResource Symbol}" ToolTip="Farm home" AutomationProperties.Name="Home" Content="&#xE80F;"/>
+        <Border Width="1" Height="18" Background="#3C4140" Margin="11,0,18,0"/>
+      </StackPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="Browser" Padding="11,0" ToolTip="Open Tiltich in a full browser window for Google sign-in">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="Google sign-in" FontWeight="SemiBold" FontSize="12.5"/>
+            <TextBlock Margin="8,1,0,0" FontFamily="Segoe MDL2 Assets" Text="&#xE8A7;" VerticalAlignment="Center" FontSize="12"/>
+          </StackPanel>
+        </Button>
+        <Border Width="1" Height="18" Background="#3C4140" Margin="7,0"/>
+        <Button x:Name="More" ToolTip="Desktop menu" Style="{StaticResource Symbol}" AutomationProperties.Name="Desktop menu" Content="&#xE712;"/>
+      </StackPanel>
+      <DockPanel VerticalAlignment="Center" Margin="0,0,10,0">
+        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE774;" Foreground="#92D9AF" Margin="0,1,9,0" VerticalAlignment="Center"/>
+        <TextBlock x:Name="Host" FontSize="12.5" Foreground="#CBD2D0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Opening Tiltich Smart Farm…"/>
+      </DockPanel>
+    </DockPanel>
+  </Border>
+  <Grid x:Name="Surface" Grid.Row="1" Background="#000000"/>
+  <StackPanel x:Name="Status" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Width="470">
+    <Image x:Name="Logo" Width="76" Height="76" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,19"/>
+    <TextBlock x:Name="Heading" FontSize="26" FontWeight="SemiBold" Foreground="#F4F7F5" TextAlignment="Center" Text="Tiltich Smart Farm"/>
+    <TextBlock x:Name="Hint" Margin="16,10,16,22" FontSize="15" LineHeight="23" Foreground="#B6BFBC" TextWrapping="Wrap" TextAlignment="Center" Text="Opening your farm…"/>
+    <ProgressBar x:Name="Wait" Width="164" Height="3" IsIndeterminate="True" Background="#29352F" BorderThickness="0" Foreground="#78CD97"/>
+    <StackPanel x:Name="Options" Visibility="Collapsed" Orientation="Horizontal" HorizontalAlignment="Center">
+      <Button x:Name="Retry" Content="Try again" FontWeight="SemiBold" Background="#17653F" Padding="21,0" Height="38"/>
+      <Button x:Name="Fallback" Content="Open in browser" Background="#252927" Margin="9,0" Padding="19,0" Height="38"/>
+    </StackPanel>
+  </StackPanel>
+</Grid>

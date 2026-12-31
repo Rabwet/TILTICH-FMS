@@ -125,7 +125,7 @@ export function receiptPlan(raw, rows, id) {
       }
     } else {
       check(
-        x.kind === 'tea' && x.unit === 'kg' && ['KTDA', 'Green Leaf'].includes(x.centre),
+        x.kind === 'tea' && x.unit === 'kg' && ['ktda', 'green leaf'].includes(norm(x.centre)),
         'Verify buying centre and weight in kg.',
       )
       check(
@@ -143,7 +143,7 @@ export function receiptPlan(raw, rows, id) {
         kind: 'plucking',
         block: match(rows, 'block', x.block),
         date: x.date,
-        centre: x.centre,
+        centre: norm(x.centre)==='ktda'?'KTDA':'Green leaf',
         kg: x.quantity,
         receipt: x.reference,
       }

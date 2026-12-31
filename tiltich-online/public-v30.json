@@ -1,0 +1,102 @@
+{
+  "version": 30,
+  "source": "5f47627241cba06bd44549306e7458da12995365",
+  "files": {
+    "/phone.png": {
+      "type": "image/png",
+      "sha256": "a09d8ad37a655dbcd2842bcf01429f319ed480be8cf0eab00fcf5d9bd2d10374"
+    },
+    "/app.css": {
+      "type": "text/css",
+      "sha256": "911e210633272ea457988d5da062e02c699f695cb554cdf39748a2ff41c8804e"
+    },
+    "/app.js": {
+      "type": "text/javascript",
+      "sha256": "3a8c42ad205aa60e113eac565799d0958bcd021c30a99f04fa598cb42ae74a0c"
+    },
+    "/app.webmanifest": {
+      "type": "application/manifest+json",
+      "sha256": "c2e113d50312c6d35aaf10c6e691ff8ff8caa03fb663e6aab57d0ee17bbbe24e"
+    },
+    "/dm-sans-latin-wght-normal.woff2": {
+      "type": "font/woff2",
+      "sha256": "9fea608a947e67020c33cad9a6fe3d60c54119dfb8cff87768a8117a15ed7543"
+    },
+    "/DM-Sans-LICENSE.txt": {
+      "type": "text/plain",
+      "sha256": "6fbd040a29c2037a765dfb9f2561e9965b5c95c6dcb5dce516089d63d5f17af7"
+    },
+    "/farm.svg": {
+      "type": "image/svg+xml",
+      "sha256": "fc1bdc2b5e6ed4ac37af13a25b1a40cbcc811c69f47007548629d26c450f5780"
+    },
+    "/icon-192.png": {
+      "type": "image/png",
+      "sha256": "35e456962518c9dc95c967fc3f20c06001ee1f187fb29f4878902fffe109dae9"
+    },
+    "/icon-512.png": {
+      "type": "image/png",
+      "sha256": "7d91a81b06d57ced4feb5342a965d7864c239bdc8ea6ecd11b97e8e22a1191d2"
+    },
+    "/": {
+      "type": "text/html; charset=utf-8",
+      "sha256": "5d1e870f444a1f611a3999481d7c2db7ee2af72025197f0cf6d5fb3d335c7b73"
+    },
+    "/Instrument-Sans-OFL.txt": {
+      "type": "text/plain",
+      "sha256": "c27a3c53c3beed7f5c26853afa15991478ff7145d3754a36b0382f84e10c0d03"
+    },
+    "/instrument-sans.woff2": {
+      "type": "font/woff2",
+      "sha256": "2ee17598a98d8a59e4df8152d015bec9ab8e4d5672cc0ab42bef806b568e3971"
+    },
+    "/sw.js": {
+      "type": "text/javascript",
+      "sha256": "47ace4833166f607723d77e95ff8366536bf343109f82e924b7893f939233780"
+    },
+    "/chunks/module-Y45RUFFA.js": {
+      "type": "text/javascript",
+      "sha256": "31e4fac16a348efcc6e7b02df383c7ba51a6aef4f0d030d90082e5eda433e914"
+    },
+    "/chunks/tea-summary-KJRVD5L6.js": {
+      "type": "text/javascript",
+      "sha256": "4aeb01ce0ada6623992bcb7f25883bd3332700a4ab271ddb049ec860945bf424"
+    },
+    "/chunks/withdrawal-O755G5NR.js": {
+      "type": "text/javascript",
+      "sha256": "14b6e29c983190bf6845f85bdbee2e4033674bf6f4cc9a7a34512a976d68cc54"
+    },
+    "/chunks/owner-2PRKDQWN.js": {
+      "type": "text/javascript",
+      "sha256": "9f5995d3bf185bcbd7a2ca2636ed9987f1f85cc900687fbbbace5a3ddb2258e1"
+    },
+    "/chunks/chunk-WL5YECKF.js": {
+      "type": "text/javascript",
+      "sha256": "f37e48488de51e701c6532724174739949fd5b4f5e58bd45cc56c088208af158"
+    },
+    "/chunks/chunk-HYEFEVC5.js": {
+      "type": "text/javascript",
+      "sha256": "10efc341eee43a1495560de771b2b79475cec835d3ffda32e857e83ea57dd2ac"
+    },
+    "/chunks/chunk-RUIAL36G.js": {
+      "type": "text/javascript",
+      "sha256": "c0f17dc363854f0e7df4aa82432341ca99b34a4b96df2675646539dc479e7625"
+    },
+    "/chunks/chunk-ZYKUQYJ6.js": {
+      "type": "text/javascript",
+      "sha256": "1ebc4306a3a19ab9b6d79004c4520e0c0f712872ba93512bf6e058b2395fd174"
+    },
+    "/chunks/chunk-6DHFEWGX.js": {
+      "type": "text/javascript",
+      "sha256": "11247d28c5c2fb3d976002c2b55fecb6ba19fd88153e11d2c7af5832fd6ff331"
+    },
+    "/notification-chime.wav": {
+      "type": "audio/wav",
+      "sha256": "a91365f7149cd8b7d2a2a48fcc7aaf3f08d3f60cf6a9edf3d3f3816de891315b"
+    },
+    "/tiltich-login-farm.webp": {
+      "type": "image/webp",
+      "sha256": "f233b9eec017e649828b3b60652f669b08ca9d482e5e66da875d554533d625a3"
+    }
+  }
+}

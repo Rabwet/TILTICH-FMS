@@ -1,4 +1,10 @@
 node_modules/
+/windows/out/
+/windows/qa/test-*/
+/windows/qa/latest.txt
+/windows/qa/*.exe
+/output/
+/tiltich-online/dist/
 *.sqlite*
 *.db*
 .env*

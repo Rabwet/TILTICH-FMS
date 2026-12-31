@@ -1,9 +1,9 @@
 import React, { useState } from 'react'
-import { Plus, Sprout, CalendarDays, Check, ChevronRight, MapPin, Pencil, ArrowRight, FlaskConical, Shovel, RefreshCw, Wheat, CloudSun } from 'lucide-react'
-import { byKind, today, round, seasons, seasonOf, careWindows, harvestEstimate, sum } from '../domain.mjs'
+import { Plus, Sprout, ChevronRight, MapPin, Pencil, ArrowRight } from 'lucide-react'
+import { byKind, today, round, seasons, seasonOf, sum } from '../domain.mjs'
 import { fmt, num, kes, PageTitle, Panel, Empty, Records, order, Export } from './common'
-import { Weather } from './weather'
-import { production, isCost, guidance, rotation, weatherAdvice } from './crop-report.mjs'
+import { Care } from './calendar'
+import { production, isCost, rotation } from './crop-report.mjs'
 import './crops.css'
 
 const margin = (x) => (x == null ? '—' : num(x) + '%')
@@ -78,139 +78,10 @@ function Money({ stats: s, area, finished }) {
       {s.excluded > 0 && (
         <p>{kes(s.excluded)} in inventory purchases excluded. Used stock is costed when issued.</p>
       )}
-      <details>
-        <summary>How this is calculated</summary>
-      <p className="crop-note">
+      <details><summary>How this is calculated</summary><p className="crop-note">
         Profit is received sales less recorded production costs. Margin divides that profit by sales. Home use
         and unsold produce carry no cash revenue. Count each cost once.
-      </p>
-      </details>
-    </Panel>
-  )
-}
-
-const stepLook = {
-  'Review nutrition': ['Feed', FlaskConical],
-  'Check weeds': ['Weeds', Shovel],
-  'Recheck weeds': ['Recheck', RefreshCw],
-}
-const daysTo = (date) => Math.round((Date.parse(date) - Date.parse(today())) / 86400000)
-function status(step, closed) {
-  if (step.done) return ['done', 'Done']
-  if (closed) return ['past', 'Not logged']
-  if (step.waiting) return ['due', 'Waiting']
-  if (step.activity !== 'Harvest' && step.last && today() > step.last) return ['late', 'Late']
-  const wait = daysTo(step.date)
-  if (wait > 0) return ['next', wait === 1 ? 'Tomorrow' : 'In ' + wait + ' days']
-  return wait < -14 && !step.last ? ['past', 'Not logged'] : ['due', 'Due']
-}
-
-function Care({ ctx, season: s, farm, log }) {
-  const [site, setSite] = useState(null)
-  const [picked, pick] = useState(null)
-  const weather = weatherAdvice(site, farm.id, ctx.offline)
-  const guide = guidance(s)
-  const estimate = harvestEstimate(s)
-  const harvests = ctx.rows.filter((x) => x.kind === 'harvest' && seasonOf(x) === s.id)
-  const plan = [
-    ...careWindows(ctx.rows, s),
-    {
-      name: harvests.length ? 'Review next picking' : 'Check harvest',
-      date: estimate?.first || s.harvest,
-      last: estimate?.last,
-      activity: 'Harvest',
-      basis: estimate?.source || 'Recorded date',
-    },
-  ]
-  const step =
-    plan.find((p) => p.name === picked) ||
-    plan.find((p) => !p.done && (p.waiting || (p.last || p.date) >= today())) ||
-    plan[plan.length - 1]
-  const harvest = step.activity === 'Harvest'
-  const left = daysTo(s.harvest)
-  const span = Date.parse(s.harvest) - Date.parse(s.planted)
-  const done = span > 0 ? Math.min(100, Math.max(0, (100 * (Date.parse(today()) - Date.parse(s.planted))) / span)) : 100
-  const rain = weather.days.reduce((total, d) => total + d.rain_mm, 0)
-  return (
-    <Panel
-      title="Crop calendar"
-      cls="crop-calendar"
-      action={
-        <b className="crop-pill">
-          {s.end ? 'Closed' : left > 0 ? left + (left === 1 ? ' day' : ' days') + ' to harvest' : 'Harvest time'}
-        </b>
-      }
-    >
-      <div className="crop-progress" aria-hidden="true">
-        <i style={{ width: done + '%' }} />
-      </div>
-      <div className="crop-dates">
-        <small>Planted {fmt(s.planted)}</small>
-        <small>Harvest {fmt(s.harvest)}</small>
-      </div>
-      <div className="step-rail">
-        {plan.map((p) => {
-          const [tone, label] = status(p, !!s.end)
-          const [short, Icon] = stepLook[p.name] || ['Harvest', Wheat]
-          return (
-            <button
-              key={p.name}
-              className={'step-tab ' + tone}
-              aria-pressed={p === step}
-              onClick={() => pick(p.name)}
-            >
-              <span className="step-icon">{p.done ? <Check size={20} /> : <Icon size={20} />}</span>
-              <b>{short}</b>
-              <small>{label}</small>
-            </button>
-          )
-        })}
-      </div>
-      <div className="step-card">
-        <div>
-          <b>{step.name}</b>
-          <small>
-            {step.waiting
-              ? step.basis
-              : fmt(step.date) + (step.last && step.last !== step.date ? ' – ' + fmt(step.last) : '')}
-          </small>
-        </div>
-        {step.done ? (
-          <button className="link" onClick={() => ctx.open('detail', step.done)}>
-            View log
-          </button>
-        ) : (
-          !s.end && (
-            <button
-              className="primary"
-              onClick={() =>
-                log(
-                  harvest ? 'harvest' : 'fieldwork',
-                  harvest ? {} : { activity: step.waiting ? 'Emergence' : step.activity },
-                )
-              }
-            >
-              {step.waiting ? 'Log emergence' : 'Log'}
-            </button>
-          )
-        )}
-        <details key={step.name}>
-          <summary>Tips</summary>
-          <p>{guide[harvest ? 2 : step.activity === 'Weeding' ? 0 : 1]}</p>
-          <p>{step.basis}</p>
-          <p>Follow soil-test advice, product labels and harvest intervals.</p>
-        </details>
-      </div>
-      {!s.end && (
-        <details className="crop-weather">
-          <summary>
-            <CloudSun size={18} />
-            {!weather.days.length ? 'Weather' : rain ? num(round(rain)) + ' mm rain ahead' : 'Dry ahead'}
-          </summary>
-          <p>{weather.note}</p>
-          <Weather ctx={ctx} kind="plot" target={farm.id} onSite={setSite} />
-        </details>
-      )}
+      </p></details>
     </Panel>
   )
 }
@@ -230,16 +101,16 @@ function Rotation({ ctx, farm, history }) {
             </small>
             <p>{c.reason}</p>
           </div>
-          <button className="link" onClick={() => ctx.open('planting', { plot: farm.id, variety: c.crop })}>
+          <button type="button" className="link" onClick={() => ctx.open('planting', { plot: farm.id, variety: c.crop })}>
             Plan <ArrowRight size={15} />
           </button>
         </div>
       ))}
       <div className="farm-actions">
-        <button className="secondary" onClick={() => ctx.open('soil', { plot: farm.id })}>
+        <button type="button" className="secondary" onClick={() => ctx.open('soil', { plot: farm.id })}>
           Record soil condition
         </button>
-        <button className="link" onClick={() => ctx.open('plot', farm)}>
+        <button type="button" className="link" onClick={() => ctx.open('plot', farm)}>
           Edit region
         </button>
       </div>
@@ -302,7 +173,7 @@ function History({ ctx, farm, history, choose }) {
         }
       >
         {dates.map(({ s, t }) => (
-          <button key={s.id} className="season-line" onClick={() => choose(s.id)}>
+          <button type="button" key={s.id} className="season-line" onClick={() => choose(s.id)}>
             <div>
               <b>{s.variety}</b>
               <small>
@@ -328,7 +199,7 @@ function History({ ctx, farm, history, choose }) {
             <ChevronRight size={18} />
           </button>
         ))}
-        <button className="season-line" onClick={() => choose('between')}>
+        <button type="button" className="season-line" onClick={() => choose('between')}>
           <div>
             <b>Between seasons</b>
             <small>Land care and unplanted periods</small>
@@ -382,9 +253,8 @@ function FarmLog({ ctx, items, title }) {
   )
 }
 
-function Farm({ ctx, farm, farms }) {
+function Farm({ ctx, farm, history }) {
   const { rows, owner, open } = ctx
-  const history = seasons(rows, farm.id)
   const [choice, choose] = useState('current')
   const [view, show] = useState('Season')
   const current = history.find((s) => !s.end) || history[0]
@@ -403,42 +273,18 @@ function Farm({ ctx, farm, farms }) {
       ...extra,
     })
   }
-  const unassigned = owner ? rows.filter((r) => isCost(r) && !r.plot) : []
   const pending = owner
     ? ctx.pending?.filter((r) => r.kind === 'expense' && r.plot === farm.id && r.season === id) || []
     : []
   return (
     <div className="farm-ledger">
-      <div className="farm-strip">
-        <div className="farm-place">
-          <MapPin size={19} />
-          <div>
-            <label htmlFor="farm-list">Crop farm</label>
-            <select
-              id="farm-list"
-              value={farm.id}
-              onChange={(e) => ctx.go('Crops', 'farm-' + e.target.value)}
-            >
-              {farms.map((f) => (
-                <option value={f.id} key={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-            <small>
-              {[farm.location, farm.zone, farm.acres && num(farm.acres) + ' acres']
-                .filter(Boolean)
-                .join(' · ') || 'Permanent farm record'}
-            </small>
-          </div>
-        </div>
         {owner && (
           <div className="farm-actions">
-            <button className="link" onClick={() => open('plot', farm)}>
+            <button type="button" className="link" onClick={() => open('plot', farm)}>
               <Pencil size={15} />
               Edit farm
             </button>
-            <button
+            <button type="button"
               className="secondary"
               onClick={() => {
                 show('Season')
@@ -451,14 +297,13 @@ function Farm({ ctx, farm, farms }) {
             </button>
           </div>
         )}
-      </div>
-      <nav className="tabs" aria-label="Crop farm views">
-        {['Season', 'Farm history', ...(owner ? ['Soil & rotation'] : []), 'All harvests'].map((t) => (
-          <button
+      <nav className="tabs" aria-label={farm.name + " views"}>
+        {['Season', 'Farm history', ...(owner ? ['Soil & rotation'] : [])].map((t) => (
+          <button type="button"
             key={t}
             className={view === t ? 'selected' : ''}
             aria-current={view === t ? 'page' : undefined}
-            onClick={() => (t === 'All harvests' ? ctx.go('Crops', 'Harvests') : show(t))}
+            onClick={() => show(t)}
           >
             {t}
           </button>
@@ -479,7 +324,7 @@ function Farm({ ctx, farm, farms }) {
           <Rotation ctx={ctx} farm={farm} history={history} />
           <Panel title="Soil history">
             {order(rows.filter((r) => r.kind === 'soil' && r.plot === farm.id)).map((r) => (
-              <button className="season-line" key={r.id} onClick={() => open('detail', r)}>
+              <button type="button" className="season-line" key={r.id} onClick={() => open('detail', r)}>
                 <div>
                   <b>{fmt(r.date)}</b>
                   <small>{r.method}</small>
@@ -515,7 +360,7 @@ function Farm({ ctx, farm, farms }) {
               </select>
             </label>
             {season && owner && active && (
-              <button className="link" onClick={() => log('seasonEnd')}>
+              <button type="button" className="link" onClick={() => log('seasonEnd')}>
                 Close season
               </button>
             )}
@@ -527,33 +372,33 @@ function Farm({ ctx, farm, farms }) {
           </div>
           <div className="farm-actions">
             {active && (
-              <button className="primary" onClick={() => log('harvest')}>
+              <button type="button" className="primary" onClick={() => log('harvest')}>
                 Log harvest
               </button>
             )}
             {!season?.end && (
               <>
-                <button className="secondary" onClick={() => log('fieldwork')}>
+                <button type="button" className="secondary" onClick={() => log('fieldwork')}>
                   Log fieldwork
                 </button>
-                <button className="secondary" onClick={() => log(owner ? 'task' : 'draft')}>
+                <button type="button" className="secondary" onClick={() => log(owner ? 'task' : 'draft')}>
                   {owner ? 'Plan work' : 'Suggest work'}
                 </button>
               </>
             )}
-            <button className="secondary" onClick={() => log('expense')}>
+            <button type="button" className="secondary" onClick={() => log('expense')}>
               Log expense
             </button>
             {owner && (
-              <button className="secondary" onClick={() => log('labour')}>
+              <button type="button" className="secondary" onClick={() => log('labour')}>
                 Log labour
               </button>
             )}
-            <button className="secondary" onClick={() => log('movement', { direction: 'Use' })}>
+            <button type="button" className="secondary" onClick={() => log('movement', { direction: 'Use' })}>
               Use stock
             </button>
             {owner && stats.stored > 0 && (
-              <button className="secondary" onClick={() => log('cropSale')}>
+              <button type="button" className="secondary" onClick={() => log('cropSale')}>
                 Sell stored harvest
               </button>
             )}
@@ -565,22 +410,17 @@ function Farm({ ctx, farm, farms }) {
             </p>
           )}
           {pending.length > 0 && (
-            <button className="link" onClick={() => ctx.go('Review')}>
+            <button type="button" className="link" onClick={() => ctx.go('Review')}>
               {pending.length} expense(s) awaiting approval, excluded from costs
             </button>
           )}
-          {season && <Care key={'care-' + id} ctx={ctx} season={season} farm={farm} log={log} />}
-          {owner && (
-            <details className="crop-fold" key={'money-' + id}>
-              <summary>Money: {kes(stats.profit)} profit</summary>
-              <Money stats={stats} area={season?.acres} finished={!!season?.end} />
-            </details>
-          )}
+          {season && <Care key={"care-"+id} ctx={ctx} season={season} farm={farm} log={log} />}
+          {owner && <details className="crop-fold" key={"money-"+id}><summary>Money: {kes(stats.profit)} profit</summary><Money stats={stats} area={season?.acres} finished={!!season?.end} /></details>}
           {owner && (season?.end || stats.kg > 0) && <Rotation ctx={ctx} farm={farm} history={history} />}
           {work.length > 0 && (
             <Panel title="Fieldwork" action={<b>{num(sum(work, (r) => r.hours))} hours logged</b>}>
               {order(work).map((w) => (
-                <button className="season-line" key={w.id} onClick={() => open('detail', w)}>
+                <button type="button" className="season-line" key={w.id} onClick={() => open('detail', w)}>
                   <div>
                     <b>{w.activity}</b>
                     <small>
@@ -596,47 +436,118 @@ function Farm({ ctx, farm, farms }) {
               ))}
             </Panel>
           )}
-          <FarmLog ctx={ctx} items={entries} title="Season records" key={'log-' + id} />
+          <FarmLog ctx={ctx} items={entries} title="Season records" key={"log-"+id} />
         </>
-      )}
-      {owner && unassigned.length > 0 && (
-        <Panel title="Crop costs awaiting allocation">
-          <p>
-            These older entries are excluded from individual farm totals. Open an entry and choose Assign to
-            farm.
-          </p>
-          <Records ctx={ctx} items={order(unassigned)} />
-        </Panel>
       )}
     </div>
   )
 }
 
+// The overview is always visible. Opening one ledger does not close another.
+function FarmCard({ ctx, farm, history, expanded, toggle, linked }) {
+  const node = React.useRef(null)
+  const detailsId = React.useId()
+  const current = history.find(s => !s.end)
+  const last = current || history[0]
+  const start = last?.planted
+  const end = last?.end?.date || last?.harvest
+  const growing = current && current.planted <= today()
+  const harvest = growing && current.harvest <= today()
+  const status = !current ? (last ? 'Between seasons' : 'No season') :
+    !growing ? 'Planned' : harvest ? 'Harvest time' : 'Growing'
+  const length = Date.parse(end) - Date.parse(start)
+  const percent = !growing ? 0 : length > 0 ?
+    Math.max(0, Math.min(100, Math.round(100 * (Date.parse(today()) - Date.parse(start)) / length))) : 100
+  const location = [farm.location, farm.zone, farm.acres != null && num(farm.acres) + ' acres'].filter(Boolean)
+  React.useEffect(() => {
+    if (!linked) return
+    const id = requestAnimationFrame(() => node.current?.scrollIntoView({block:'start'}))
+    return () => cancelAnimationFrame(id)
+  }, [linked])
+  return (
+    <article ref={node} className={'farm-entry' + (expanded ? ' is-open' : '')} aria-label={farm.name}>
+      <div className="farm-overview">
+        <div className="farm-ident">
+          <span className="farm-mark" aria-hidden="true"><Sprout size={23}/></span>
+          <div><h2>{farm.name}</h2>
+            {location.length > 0 && <span className="farm-location"><MapPin size={14}/>{location.join(' · ')}</span>}
+          </div>
+        </div>
+        <div className="farm-current">
+          <span className={'farm-state ' + (harvest ? 'ready' : current ? 'active' : '')}>{status}</span>
+          {last && <strong>{!current && 'Last crop · '}{last.variety}</strong>}
+        </div>
+        <div className="farm-dates">
+          {last ? <>
+            <div><span>{growing || !current ? 'Planted' : 'Planting'}</span><span>{current ? 'Harvest' : 'Closed'}</span></div>
+            {current && <span aria-hidden="true" className="farm-track"><i style={{width:percent+'%'}}/></span>}
+            <div><b>{fmt(start)}</b><b>{fmt(end)}</b></div>
+          </> : <span>Ready for a new season</span>}
+        </div>
+        <button type="button" className="farm-more" aria-expanded={expanded} aria-controls={detailsId}
+          aria-label={(expanded ? 'Hide details for ' : 'Show details for ') + farm.name} onClick={toggle}>
+          {expanded ? 'Hide details' : 'Details'}<ChevronRight size={17} aria-hidden="true"/>
+        </button>
+      </div>
+      <div hidden={!expanded} id={detailsId}>
+        {expanded && <Farm ctx={ctx} farm={farm} history={history}/>}
+      </div>
+    </article>
+  )
+}
+
 export function CropFarms({ ctx }) {
   const farms = byKind(ctx.rows, 'plot')
-  const farm = farms.find((f) => 'farm-' + f.id === ctx.tab) || farms[0]
+  const linked = farms.find((f) => 'farm-' + f.id === ctx.tab)?.id
+  const [expanded, change] = useState(() => new Set(linked ? [linked] : farms.length === 1 ? [farms[0].id] : []))
+  React.useEffect(() => {
+    if (linked) change(old => old.has(linked) ? old : new Set([...old, linked]))
+  }, [linked])
+  const all = farms.every(f => expanded.has(f.id))
+  const unassigned = ctx.owner ? ctx.rows.filter(r => isCost(r) && !r.plot) : []
+  const history = farms.map(farm => seasons(ctx.rows, farm.id))
+  const active = history.filter(h => h.some(s => !s.end && s.planted <= today())).length
+  function toggle(id) {
+    change(old => {
+      const next = new Set(old)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
   return (
     <>
       <PageTitle ctx={ctx} title="Crop farms">
+        {farms.length > 0 && <button type="button" className="secondary" onClick={() => ctx.go('Crops','Harvests')}>All harvests</button>}
         {ctx.owner && (
-          <button className="primary" onClick={() => ctx.open('plot')}>
+          <button type="button" className="primary" onClick={() => ctx.open('plot')}>
             <Plus size={18} /> Add farm
           </button>
         )}
       </PageTitle>
-      {farm ? (
-        <Farm key={farm.id} ctx={ctx} farm={farm} farms={farms} />
+      {farms.length ? (
+        <section className="farm-directory" aria-label="All crop farms">
+          <div className="farm-summary">
+            <div><strong>{farms.length} {farms.length === 1 ? 'farm' : 'farms'}</strong>
+              <span>{active} active</span>
+              {farms.every(f=>f.acres != null) && <span>{num(sum(farms, f=>f.acres))} acres</span>}
+            </div>
+            {farms.length>1 && <button type="button" className="link" onClick={()=>change(new Set(all ? [] : farms.map(f=>f.id)))}>
+              {all ? 'Collapse all' : 'Expand all'}
+            </button>}
+          </div>
+          {farms.map((farm,index)=><FarmCard key={farm.id} ctx={ctx} farm={farm} history={history[index]}
+            linked={linked===farm.id} expanded={expanded.has(farm.id)} toggle={()=>toggle(farm.id)}/>)}
+        </section>
       ) : (
         <Panel title="Farm register">
-          <Empty
-            text={
-              ctx.owner
-                ? 'Add a farm to start tracking its seasons.'
-                : 'Ask an owner to register a crop farm.'
-            }
-          />
+          <Empty text={ctx.owner ? 'Add a farm to start tracking its seasons.' : 'Ask an owner to register a crop farm.'}/>
         </Panel>
       )}
+      {unassigned.length>0 && <Panel title="Crop costs awaiting allocation">
+        <p>These older entries are excluded from individual farm totals. Open an entry and choose Assign to farm.</p>
+        <Records ctx={ctx} items={order(unassigned)} />
+      </Panel>}
     </>
   )
 }

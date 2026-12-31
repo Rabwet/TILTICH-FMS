@@ -19,7 +19,7 @@ html {
 h1 {font-weight:610;letter-spacing:-.032em}
 h2 {font-size:19px;font-weight:610;letter-spacing:-.02em}
 .app { font-variant-numeric:tabular-nums }
-.app :is(input,select,textarea):focus-visible,.login :is(input,select):focus-visible {
+.app :is(input,select,textarea):focus-visible {
   outline:3px solid #22734728;
   border-color:#357e5d;
   outline-offset:1px;
@@ -132,46 +132,13 @@ dialog header h2 {overflow-wrap:anywhere}
   .cow-uploads {gap:10px}
   .cow-picker-action {gap:4px}
 }
-.cow-details {
-  position:relative;
-  isolation:isolate;
-  overflow:hidden;
-  border-radius:14px;
-  min-height:min(53vw,275px);
-  align-content:space-between;
-  padding:16px;
-  gap:10px 14px;
-  background:#edefed;
-  font-size:1rem;
-  color:#091c14;
-}
-.cow-details::before,.cow-details::after {
-  content:"";
-  position:absolute;
-  inset:0;
-  z-index:-1;
-  pointer-events:none;
-}
-.cow-details::before {
-  top:50%;
-  bottom:auto;
-  transform:translateY(-50%);
-  aspect-ratio:16/9;
-  background:var(--cow-photo) center / contain no-repeat;
-  opacity:.5;
-  mask-image:linear-gradient(transparent,#000 10%,#000 93%,transparent);
-}
-.cow-details::after {
-  background:linear-gradient(90deg,#fffffff5,#ffffff99 18%,transparent 40% 58%,#ffffff99 82%,#fffffff5);
-}
-.cow-details dt,.cow-details dd {text-shadow:0 1px 3px white}
-.cow-details dt {color:#172e24;font-weight:600}
-.cow-details dd {font-weight:700}
-.cow-additional {margin-top:20px}
+.animal-profile {margin:0 0 18px; border:1px solid var(--line); border-radius:14px; overflow:hidden; background:#edf1eb}
+.animal-profile img {display:block;width:100%;height:auto;max-height:min(38vh,330px);object-fit:contain;opacity:1;filter:none;mix-blend-mode:normal}
+.cow-details {column-gap:14px;row-gap:10px;font-size:1rem}
 @media(max-width:370px) {
   .registry .cow-row {gap:7px;padding:12px 9px}
   .cow-row .tag {padding-inline:7px}
-  .cow-details {padding:12px;column-gap:10px}
+  .cow-details {column-gap:10px}
 }
 
 /* Overview totals and changes belong to the selected month. */

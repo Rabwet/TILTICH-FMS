@@ -1,0 +1,152 @@
+dialog.tp-dialog {
+  width:min(1050px,96vw); max-height:94dvh; background:#131c19; border-radius:20px; color:#f1f6f2;
+}
+.tea-pay {
+  --tp-stroke:#30423a; --tp-faint:#adc1b6; --tp-card:#1b2823; --tp-green:#75dc9d;
+  color-scheme:dark; color:#f1f6f2; background:#131c19; border-radius:20px;
+  padding:clamp(18px,2.4vw,34px); display:grid; gap:22px; grid-template-columns:minmax(0,1fr);
+  font-variant-numeric:tabular-nums; line-height:1.45; container:pay / inline-size;
+}
+.tea-pay .tp-back {
+  justify-self:start; min-height:34px; font-size:14px; font-weight:600; color:var(--tp-green);
+}
+.tea-pay .tp-back:hover { text-decoration:underline; text-underline-offset:4px }
+.tp-heading, .tp-controls, .tp-filters, .tp-kpis span, .tp-controls label {
+  display:flex; align-items:center; gap:10px;
+}
+.tp-heading {justify-content:space-between; flex-wrap:wrap; gap:16px}
+.tea-pay h1 {font-size:clamp(24px,3cqi,32px); color:inherit; line-height:1.13; margin:0 0 8px}
+.tea-pay p {font-size:14px; color:var(--tp-faint); margin:0}
+.tp-controls label {position:relative; flex:1; margin:0; min-width:0; padding:0}
+.tp-controls label svg {position:absolute; pointer-events:none; left:13px; color:var(--tp-faint)}
+.tp-controls label svg:last-child {left:auto; right:11px}
+.tp-controls select, .tp-export {
+  height:44px; border-radius:11px; font-size:14px; font-weight:600; color:#f1f6f2;
+}
+.tp-controls select {
+  min-width:0; flex:1; appearance:none; padding:0 32px 0 39px; background:var(--tp-card); border:1px solid #405448;
+}
+.tea-pay .tp-export {background:#20804e; color:#fff; padding:0 17px; white-space:nowrap}
+.tea-pay .tp-export:hover {background:#248950}
+.tp-kpis {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px}
+.tp-kpis > div,.tp-ledger,.tp-empty {
+  border:1px solid var(--tp-stroke); background:var(--tp-card); border-radius:15px;
+}
+.tp-kpis > div {padding:18px 20px; display:flex; flex-direction:column; justify-content:space-between; gap:11px}
+.tp-kpis span {font-weight:520; font-size:14px; color:var(--tp-faint); gap:8px}
+.tp-kpis strong {
+  font:620 clamp(22px,3cqi,31px)/1.1 "Instrument Sans",DM,sans-serif; letter-spacing:-.035em; overflow-wrap:anywhere;
+}
+.tp-kpis > div:nth-child(2) {background:#183528; border-color:#315c43}
+.tp-kpis > div:nth-child(2) strong,.tp-kpis svg {color:var(--tp-green)}
+.tp-filters {gap:8px; flex-wrap:wrap}
+.tp-filters button {
+  min-height:39px; border:1px solid #3c5047; border-radius:99px; font-size:13px; font-weight:600;
+  padding:7px 15px; color:#d1ded7;
+}
+.tp-filters button:hover {background:#20332a}
+.tp-filters button[aria-pressed=true] {color:var(--tp-green); border-color:#439464; background:#193c2b}
+.tp-ledger {overflow-x:auto; scrollbar-color:#577267 transparent}
+.tea-pay table {color:inherit; font-size:14px; white-space:nowrap; line-height:1.4}
+.tp-ledger :is(th,td) {padding:15px 18px; border-bottom:1px solid var(--tp-stroke); background:none; color:inherit}
+.tp-ledger thead th {font-size:13px; background:#213129; color:#c1d5c9; font-weight:550}
+.tp-ledger tbody tr {font-weight:420}
+.tp-ledger tbody th {font-weight:600; white-space:normal; padding-block:4px}
+.tp-ledger th button {min-height:43px; text-align:left; overflow-wrap:anywhere; font-weight:inherit}
+.tp-ledger th button:hover {color:var(--tp-green)}
+.tp-ledger th button svg {color:var(--tp-faint); transform:rotate(-90deg)}
+.tp-ledger th button[aria-expanded=true] svg {transform:none; color:var(--tp-green)}
+.tp-ledger tbody td:last-child,.tp-ledger tfoot td:last-child {color:var(--tp-green); font-weight:650}
+.tp-ledger tfoot :is(th,td) {font-weight:700; border-bottom:0; background:#21362b; border-top:1px solid #426850}
+.tp-ledger .tp-open,.tp-breakdown {background:#14221b}
+.tp-ledger .tp-breakdown td {text-align:left; white-space:normal; padding:4px 18px}
+.tp-breakdown ul {margin:0; padding:0; list-style:none}
+.tp-breakdown li {
+  display:grid; grid-template-columns:1.15fr 1fr .85fr 1fr; align-items:center; gap:5px 8px;
+  padding:11px 0; color:#c1d5c9; font-size:13px;
+}
+.tp-breakdown li+li {border-top:1px dashed var(--tp-stroke)}
+.tp-breakdown li :is(b,span:nth-child(3)) {text-align:right}
+.tp-breakdown small {grid-column:1/-1; font-size:12px; color:var(--tp-faint); overflow-wrap:anywhere}
+.tp-empty {text-align:center; padding:40px 20px}
+.tp-empty svg {color:var(--tp-green)}
+.tea-pay .tp-empty h2 {font-size:18px; color:inherit; margin:10px 0 4px}
+.tea-pay .tp-warning {color:#face8c}
+.tp-notes {border-left:2px solid #6c967b; padding-left:12px}
+.tp-notes p {font-size:13px}
+.tea-pay :is(button,select):focus-visible {outline-color:var(--tp-green); outline-offset:2px}
+@container pay (max-width: 680px) {
+  .tp-heading, .tp-controls {width:100%}
+  .tp-kpis {gap:7px}
+  .tp-kpis > div {padding:12px 10px; gap:7px; border-radius:12px}
+  .tp-kpis span {font-size:12px; line-height:1.27; flex-wrap:wrap; gap:5px}
+  .tp-kpis strong {font-size:clamp(17px,4cqi,23px)}
+  .tp-ledger :is(th,td) {padding:12px 8px}
+  .tp-ledger :is(th,td), .tp-ledger thead th {font-size:12px}
+  .tp-ledger table {table-layout:fixed}
+  .tp-ledger :is(th,td) {white-space:normal; overflow-wrap:anywhere}
+  .tp-ledger thead th:first-child {width:30%}
+  .tp-ledger thead th:last-child {width:23%}
+  .tp-ledger th button {gap:3px; width:100%; justify-content:start}
+  .tp-ledger tbody th {padding-block:0}
+  .tp-ledger .tp-breakdown td {padding:3px 9px}
+  .tp-breakdown li {font-size:12px}
+  .tp-filters {gap:6px}
+  .tp-filters button {font-size:12px; padding:6px 10px}
+}
+@container pay (max-width: 465px) {
+  .tp-kpis span {display:grid}
+  .tp-kpis > div {padding:10px 7px; justify-content:start}
+  .tp-kpis strong {font-size:clamp(15px,4.6cqi,20px)}
+  .tp-kpis span svg {height:16px}
+  .tp-ledger :is(th,td), .tp-ledger thead th {padding-inline:4px; font-size:11.5px}
+  .tp-ledger thead th:first-child {width:28%}
+  .tp-ledger thead th:nth-child(3) {width:19%}
+  .tp-ledger th button svg {width:12px}
+  .tp-filters button {flex:auto}
+  .tp-controls select {font-size:13px; padding-left:10px; padding-right:26px; width:100%}
+  .tp-controls svg:first-child {display:none}
+  .tp-controls label svg:last-child {right:6px}
+  .tea-pay .tp-export {font-size:13px; padding-inline:12px}
+}
+@media (max-width:600px) {
+  .tea-pay {padding:14px 12px 20px; gap:16px; border-radius:15px}
+  .body > .tea-pay {margin-inline:-6px}
+}
+@media print {
+  .tea-pay {background:white; color:black; border-radius:0; padding:0}
+  .tea-pay :is(.tp-back,.tp-export,.tp-filters button[aria-pressed=false]) {display:none}
+  .tea-pay * {background:transparent !important; color:black !important; border-color:#bbbbbb !important}
+}
+
+.tea-pay .tp-rate-note {color:var(--tp-faint); font-size:13px; padding-left:12px; border-left:2px solid var(--tp-green)}
+.tea-settings {container:tea-rates / inline-size; font-variant-numeric:tabular-nums}
+.tea-settings .tr-current, .tea-settings form {display:grid; gap:12px; margin-top:18px}
+.tea-settings .tr-current {grid-template-columns:repeat(2,minmax(0,1fr))}
+.tr-current > div {padding:14px; border-radius:12px; border:1px solid var(--line); background:var(--inset); display:grid; gap:3px}
+.tr-current span {font-weight:550; font-size:14px}
+.tr-current strong {font:640 21px/1.25 'Instrument Sans', DM, sans-serif; color:var(--green); overflow-wrap:anywhere}
+.tea-settings form {grid-template-columns:1fr 1fr 1.1fr auto; align-items:end}
+.tea-settings form > div {min-width:0}
+.tea-settings form .primary {height:46px}
+.tea-settings details {margin-top:18px; border-top:1px solid var(--line)}
+.tea-settings summary {cursor:pointer; font-size:14px; font-weight:600; color:var(--green); padding:16px 0 4px}
+.tea-settings .scroll {margin-top:10px}
+.tea-settings [role=status] {color:var(--warning-fg); background:var(--warning-bg); padding:10px 13px; border-radius:10px}
+@container tea-rates (max-width:670px) {
+  .tea-settings form {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tea-settings :is(input,select) {font-size:16px}
+}
+@container tea-rates (max-width:355px) {
+  .tea-settings form {grid-template-columns:minmax(0,1fr)}
+  .tea-settings .tr-current {gap:7px}
+  .tr-current > div {padding:10px 8px}
+  .tr-current strong {font-size:17px}
+}
+
+@container tea-rates (max-width:500px) {
+  .tea-settings table {table-layout:fixed; min-width:0; width:100%}
+  .tea-settings :is(th,td) {white-space:normal; font-size:12px; overflow-wrap:anywhere; padding:10px 4px}
+  .tea-settings thead th:nth-child(2) {width:19%}
+  .tea-settings thead th:nth-child(3) {width:31%}
+}

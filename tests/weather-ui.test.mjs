@@ -25,7 +25,8 @@ test('weather is read-only, uncached and omits private location and scheduling f
   const calls = []
   const db = async op => {
     calls.push(op)
-    if (op === 'session') return { role: 'Owner' }
+    if (op === 'session') return { role: 'Owner', uid: 'test' }
+    if (op === 'manage') return { members: [{ uid:'test', approved:true, contact:'approved@example.test' }] }
     return [{ ...summary, latitude: 1, longitude: 2, ticket: 'private', failure: 'private' }]
   }
   const result = await handle(request({ headers }), {}, db)
@@ -33,5 +34,5 @@ test('weather is read-only, uncached and omits private location and scheduling f
   assert.match(result.headers.get('Cache-Control'), /no-store/)
   assert.deepEqual(await result.json(), [summary])
   assert.equal((await handle(request({ headers, method: 'POST' }), {}, db)).status, 404)
-  assert.deepEqual(calls, ['session', 'weather', 'session'])
+  assert.deepEqual(calls, ['session', 'manage', 'weather', 'session', 'manage'])
 })

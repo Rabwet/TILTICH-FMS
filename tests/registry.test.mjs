@@ -16,7 +16,7 @@ function temp(t) {
   return folder + '/'
 }
 
-test('Dairy Herd renders breed only, details keep identifiers, and owner recovery remains available', (t) => {
+test('Dairy Herd renders breed only, details keep identifiers, and v30 offers Google and Worker PIN', (t) => {
   const dir = temp(t)
   const wrapper = dir + 'views.cjs'
   bundle('tests/registry-views.jsx', wrapper, [
@@ -56,7 +56,8 @@ test('Dairy Herd renders breed only, details keep identifiers, and owner recover
   const detail = render(Detail, { ctx, item: cow })
   for (const text of ['Record ID', 'Tag number', cow.id, cow.tag]) assert.ok(detail.includes(text), text)
   const login = render(CloudSignIn, { account: {}, store: {} })
-  assert.ok(login.includes('Owner sign-in with ChatGPT') && login.includes('/signin-with-chatgpt'))
+  assert.ok(login.includes('Google') && login.includes('Worker PIN'))
+  assert.ok(!login.includes('/signin-with-chatgpt') && !login.includes('Email link'))
 })
 
 test('crop dashboard, allocation, planting and fieldwork forms render for their roles', (t) => {

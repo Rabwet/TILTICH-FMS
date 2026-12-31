@@ -1,51 +1,29 @@
-import './build.mjs'
-import { build } from 'esbuild'
-import { readFileSync, writeFileSync, copyFileSync, readdirSync } from 'node:fs'
-import { herdPhotos } from './herd-photos/index.mjs'
-const types = {
-  html: 'text/html; charset=utf-8',
-  css: 'text/css',
-  js: 'text/javascript',
-  png: 'image/png',
-  woff2: 'font/woff2',
-  svg: 'image/svg+xml',
-  webmanifest: 'application/manifest+json',
-  txt: 'text/plain',
+// Reassemble the published v30 worker. The public checkout defaults to an empty
+// private photo map. Production media belongs in the owner's separate workspace.
+import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
+import {herdPhotos} from './herd-photos/index.mjs'
+const base='tiltich-online/'
+const text=path=>readFileSync(path,'utf8').replaceAll('\r','')
+const release=JSON.parse(text(base+'public-v30.json'))
+const assets={'/api/v1/herd-photos':herdPhotos}
+for(const [path,{type,sha256}] of Object.entries(release.files)){
+  assert(/^\/(?:[\w.-]+|chunks\/[\w-]+\.js)?$/.test(path) && !path.includes('..'))
+  const bytes=readFileSync(path==='/'?'dist/index.html':'dist'+path)
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),sha256,'Unexpected release asset '+path)
+  assets[path]=[type,bytes.toString('base64')]
 }
-const site = 'tiltich-online/'
-const assets = {}
-// Only the authenticated API branch can serve paths under /api/v1/.
-assets['/api/v1/herd-photos'] = herdPhotos
-assets['/phone.png'] = ['image/png', readFileSync('Tiltich-phone.png').toString('base64')]
-for (const file of readdirSync('dist')) {
-  const mime = types[file.split('.').pop()]
-  if (
-    !mime ||
-    ![
-      'index.html',
-      'app.css',
-      'app.js',
-      'sw.js',
-      'icon-192.png',
-      'icon-512.png',
-      'app.webmanifest',
-      'farm.svg',
-      'DM-Sans-LICENSE.txt',
-      'Instrument-Sans-OFL.txt',
-      'dm-sans-latin-wght-normal.woff2',
-      'instrument-sans.woff2',
-    ].includes(file)
-  )
-    continue
-  assets[file === 'index.html' ? '/' : '/' + file] = [mime, readFileSync('dist/' + file).toString('base64')]
-}
-writeFileSync(site + 'src/assets.json', JSON.stringify(assets))
-copyFileSync('domain.mjs', site + 'src/domain.mjs')
-await build({
-  entryPoints: [site + 'src/cloud.mjs'],
-  outfile: site + 'worker/index.js',
-  format: 'esm',
-  target: 'es2022',
-  bundle: true,
-  minify: true,
-})
+const cloud=text(base+'src/cloud.mjs')
+const domain=text(base+'src/domain.mjs')
+const config=text(base+'src/config.mjs')
+const names=cloud.match(/^import (\{[^\n]+\}) from '\.\/domain\.mjs'/)[1]
+const inline=(bindings,s)=>'const '+bindings+' = (() => {\n'+s.replaceAll('export ','')+'\nreturn '+bindings+'\n})();\n'
+const payload=JSON.stringify(assets)
+const tail=cloud.indexOf('const encoder = ')
+assert(tail>0)
+const code=inline(names,domain)+'const assets = '+payload+'\n'+inline('{ base, publishable }',config)+cloud.slice(tail)
+mkdirSync(base+'worker',{recursive:true})
+writeFileSync(base+'src/assets.json',payload)
+writeFileSync(base+'worker/index.js',code)
+console.log('Tiltich v'+release.version+': '+Object.keys(release.files).length+' verified public files. Keep generated worker and assets private.')

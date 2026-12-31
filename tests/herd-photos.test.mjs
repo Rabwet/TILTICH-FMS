@@ -13,8 +13,9 @@ test('herd photos require a farm session and stay out of the public app shell', 
   const headers = { 'X-Tiltich-Access': 'A'.repeat(24) }
   for (const role of ['Owner', 'Worker']) {
     const response = await handle(get(path, headers), {}, async (op) => {
+      if (op === 'manage' && role === 'Owner') return { members: [{ uid:'test', approved:true, contact:'approved@example.test' }] }
       assert.equal(op, 'session')
-      return { role }
+      return { role, uid:'test' }
     })
     assert.equal(response.status, 200)
     assert.match(response.headers.get('cache-control'), /no-store/)

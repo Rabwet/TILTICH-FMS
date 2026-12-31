@@ -33,6 +33,7 @@ import {
 import {
   today,
   byKind,
+  displayRecord, withdrawalMatches, flagWithdrawals,
   reminders,
   alerts,
   visible,
@@ -41,7 +42,7 @@ import {
   workerKinds,
   day,
 } from '../domain.mjs'
-import { farmStore } from './store'
+import { farmStore, api } from './store'
 import { useHerdPhotos } from './herd-photos'
 import { Brand, Hills, Valley, TeaShoot, Bee } from './art'
 import { Modal, Panel, Empty, More, Records, Filter, order, titles, fmt } from './common'
@@ -49,10 +50,28 @@ import { Form, Detail, Quick } from './forms'
 import { Content } from './pages'
 import { CropFarms } from './crop-farms'
 import { Overview, Calendar } from './dashboard'
+import {useNotices,NoticeBanner,AlertOptions} from './notifications'
 import { CloudSignIn } from './signin'
 import { accountErrors, EntryForm, Field } from './fields'
 import './style.css'
 import './workspace.css'
+class PageBoundary extends React.Component {
+  state = { unavailable:false }
+  static getDerivedStateFromError(){ return {unavailable:true} }
+  render(){
+    return this.state.unavailable ? <div role="alert" className="panel"><p>This screen could not load. Check your connection and reopen it.</p>
+      <button type="button" className="secondary" onClick={()=>location.reload()}>Reload</button></div> : this.props.children
+  }
+}
+const loadOwner = () => import('./owner')
+const OwnerScreen = React.lazy(loadOwner)
+const TreatmentCorrection = React.lazy(()=>import('./withdrawal').then(m=>({default:m.TreatmentCorrection})))
+const PayoutDialog = React.lazy(()=>import('./tea-summary').then(m=>({default:m.PayoutDialog})))
+const ownerPages=['Finance','Review','Reports','Settings']
+import './tea-summary.css'
+import { initAppearance } from './appearance'
+import './theme.css'
+import './release30.css'
 
 function Login({ account, store }) {
   const [error, fail] = useState(account.error || ''),
@@ -208,11 +227,11 @@ function Sidebar({ ctx, menu, hide }) {
   }, [menu])
   return (
     <>
-      {menu && <button className="shade" onClick={hide} aria-label="Close menu" />}
+      {menu && <button type="button" className="shade" onClick={hide} aria-label="Close menu" />}
       <aside ref={drawer} className={menu ? 'show' : ''} aria-label="Farm navigation">
         <div className="brandbar">
           <Brand />
-          <button className="icon mobile" aria-label="Close navigation" onClick={hide}>
+          <button type="button" className="icon mobile" aria-label="Close navigation" onClick={hide}>
             <X />
           </button>
         </div>
@@ -223,15 +242,15 @@ function Sidebar({ ctx, menu, hide }) {
               {list
                 .filter(([key]) => (ctx.owner ? key !== 'Field' : workerPages.includes(key)))
                 .map(([key, Icon]) => (
-                  <button
+                  <button type="button"
                     key={key}
                     aria-current={ctx.page === key ? 'page' : undefined}
                     onClick={() => ctx.go(key)}
                   >
                     <Icon size={19} />
                     {names[key] || key}
-                    {key === 'Review' && ctx.pending.length > 0 && (
-                      <span className="count">{ctx.pending.length}</span>
+                    {key === 'Review' && (ctx.pending.length+ctx.conflicts.length) > 0 && (
+                      <span className="count">{ctx.pending.length+ctx.conflicts.length}</span>
                     )}
                   </button>
                 ))}
@@ -239,7 +258,7 @@ function Sidebar({ ctx, menu, hide }) {
           ))}
         </div>
         <Hills />
-        <button className="settings" aria-current={ctx.page === 'Settings' ? 'page' : undefined} onClick={() => ctx.go('Settings')}>
+        <button type="button" className="settings" aria-current={ctx.page === 'Settings' ? 'page' : undefined} onClick={() => ctx.go('Settings')}>
           <Settings size={19} />
           Settings
         </button>
@@ -251,7 +270,7 @@ function Header({ ctx, showMenu }) {
   const { open, queue, error, offline } = ctx
   return (
     <div className="topbar">
-      <button className="icon mobile" aria-label="Menu" onClick={showMenu}>
+      <button type="button" className="icon mobile" aria-label="Menu" onClick={showMenu}>
         <Menu />
       </button>
       <span className="location">
@@ -261,7 +280,7 @@ function Header({ ctx, showMenu }) {
       <b className="mobile">Tiltich</b>
       <span className="today-label">{fmt(today(), {weekday:'long', day:'numeric', month:'long'})}</span>
       <div className="right">
-        <button
+        <button type="button"
           aria-label="Sync status"
           className={'sync ' + (error || offline ? 'issue' : '')}
           onClick={() => open('sync')}
@@ -277,7 +296,7 @@ function Header({ ctx, showMenu }) {
                   : 'Synced'}
           </span>
         </button>
-        <button
+        <button type="button"
           className="icon"
           title="Search records"
           aria-label="Search records"
@@ -285,14 +304,11 @@ function Header({ ctx, showMenu }) {
         >
           <Search />
         </button>
-        <button className="icon bell" aria-label="Notifications" onClick={() => open('alerts')}>
+        <button type="button" className="icon bell" aria-label="Notifications" onClick={() => open('alerts')}>
           <Bell />
-          {ctx.alerts.length +
-            ctx.pending.length +
-            ctx.reminders.filter((r) => r.date <= day(today(), 14)).length >
-            0 && <i />}
+          {ctx.notices.summary.total>0&&<i/>}
         </button>
-        <button className="profile" onClick={() => open('profile')}>
+        <button type="button" className="profile" onClick={() => open('profile')}>
           <span className="avatar">
             {ctx.name
               .split(/\s+/)
@@ -316,7 +332,7 @@ function PhoneNav({ ctx, showMenu }) {
     <nav className="phone-nav" aria-label="Quick navigation">
       {[[home,'Home',LayoutDashboard], ['Tasks','Tasks',ClipboardList], ['quick','Log',Plus],
         ['Records','Records',BookOpen], ['menu','More',Menu]].map(([key,label,Icon]) => (
-        <button key={key} className={key === 'quick' ? 'log-button' : ''}
+        <button type="button" key={key} className={key === 'quick' ? 'log-button' : ''}
           aria-current={key === ctx.page ? 'page' : undefined}
           aria-label={key === 'quick' ? 'Quick log' : label}
           onClick={() => key === 'menu' ? showMenu() : key === 'quick' ? ctx.open('quick') : ctx.go(key)}>
@@ -330,6 +346,7 @@ function Overlay({ ctx, modal }) {
   const { kind, item } = modal,
     { close, open } = ctx
   const [q, set] = useState('')
+  if (kind==='correct_treatment' && ctx.owner) return <TreatmentCorrection ctx={ctx} record={item}/>
   if (titles[kind]) return <Form ctx={ctx} kind={kind} initial={item} />
   if (kind === 'detail') return <Detail ctx={ctx} item={item} />
   if (kind === 'quick')
@@ -355,11 +372,11 @@ function Overlay({ ctx, modal }) {
       <Modal title={ctx.name} close={close}>
         <p>Tiltich Smart Farm · {ctx.role}</p>
         <footer>
-          <button className="secondary" onClick={() => ctx.go('Settings')}>
+          <button type="button" className="secondary" onClick={() => ctx.go('Settings')}>
             <Settings />
             Settings
           </button>
-          <button className="primary" onClick={ctx.logout}>
+          <button type="button" className="primary" onClick={ctx.logout}>
             <LogOut />
             Sign out
           </button>
@@ -370,14 +387,14 @@ function Overlay({ ctx, modal }) {
     return (
       <Modal title={item.name} close={close}>
         <p>
-          {fmt(item.date)} · {item.enterprise} · {item.detail}
+          {fmt(item.date)}{item.date < today() ? ' · Overdue' : ''} · {item.enterprise}{item.detail ? ' · ' + item.detail : ''}
         </p>
         <p>Suggested from farm records. Verify the date before planning field work.</p>
         <footer>
-          <button className="secondary" onClick={() => ctx.go(item.enterprise,item.plot ? "farm-"+item.plot : undefined)}>
+          <button type="button" className="secondary" onClick={() => ctx.go(item.enterprise,item.plot ? "farm-"+item.plot : undefined)}>
             View records
           </button>
-          <button className="primary" onClick={() => open('task', item)}>
+          <button type="button" className="primary" onClick={() => open('task', item)}>
             Plan task
           </button>
         </footer>
@@ -386,6 +403,7 @@ function Overlay({ ctx, modal }) {
   if (kind === 'alerts')
     return (
       <Modal title="Notifications" close={close}>
+        <AlertOptions ctx={ctx}/>
         {ctx.pending.length > 0 && (
           <More text={ctx.pending.length + ' awaiting approval'} onClick={() => ctx.go('Review')} />
         )}
@@ -416,34 +434,56 @@ function Overlay({ ctx, modal }) {
         </p>
         <h3>{ctx.queue.length} pending</h3>
         {ctx.error && <p className="error">{ctx.error}</p>}
-        {ctx.queue.map((m) => (
-          <p key={m.id}>
-            {m.data?.kind || m.op} · {m.data?.name || m.data?.date || m.target}
-            {m.problem && (
-              <>
-                <br />
-                {m.problem}
-                <br />
-                {m.op === 'add' && (
-                  <button className="link" onClick={() => open(m.data.kind, { ...m.data, retry: m })}>
-                    Correct entry
-                  </button>
-                )}
-                {'  '}
-                <button
-                  className="link danger"
-                  onClick={() => {
-                    if (confirm('Permanently discard this unsynced entry?')) ctx.store.discard(m.id)
-                  }}
-                >
-                  Discard this entry
-                </button>
-              </>
-            )}
-          </p>
-        ))}
+        {ctx.queue.map((m) => {
+          const uncertain = m.last_http_status === 404 || m.last_http_status >= 500
+          const children = ctx.queue.filter((item) => item.blocked_by?.includes(m.id)).length
+          const parent = ctx.queue.find((item) => m.blocked_by?.includes(item.id))
+          return (
+            <p key={m.id}>
+              <strong>{m.data?.kind || m.op} · {m.data?.name || m.data?.date || m.target}</strong>
+              {parent && (
+                <><br />Waiting for {parent.data?.name || parent.data?.kind || parent.op} to sync.</>
+              )}
+              {m.status === 'retrying' && (
+                <><br />Retrying automatically · {m.retry_count} of 5 attempts failed (HTTP {m.last_http_status}).</>
+              )}
+              {m.problem && (
+                <>
+                  <br />
+                  {m.last_http_status && <strong>HTTP {m.last_http_status} · </strong>}
+                  {uncertain && <strong>{m.retry_count} failed attempts · </strong>}
+                  {m.problem}
+                  <br />
+                  {!m.missing_parent && (
+                    <button type="button" className="link" disabled={ctx.fetching} onClick={() => ctx.store.retry(m.id)}>
+                      Retry entry
+                    </button>
+                  )}{' '}
+                  {!uncertain && m.op === 'add' && (
+                    <button type="button" className="link" disabled={ctx.fetching}
+                      onClick={() => open(m.data.kind, { ...m.data, retry: m })}>
+                      Correct entry
+                    </button>
+                  )}{' '}
+                  {children > 0 ? (
+                    <small>{children} linked {children === 1 ? 'entry is' : 'entries are'} waiting.</small>
+                  ) : (
+                    <button type="button" className="link danger" disabled={ctx.fetching}
+                      onClick={() => {
+                        const detail = uncertain ? 'Check the farm first. A saved server copy will remain. ' : ''
+                        if (confirm(detail + 'Permanently discard this unsynced entry?')) ctx.store.discard(m.id)
+                      }}
+                    >
+                      Discard this entry
+                    </button>
+                  )}
+                </>
+              )}
+            </p>
+          )
+        })}
         <footer>
-          <button className="primary" onClick={ctx.store.sync}>
+          <button type="button" className="primary" onClick={ctx.store.sync}>
             <RefreshCw size={16} />
             Retry sync
           </button>
@@ -456,7 +496,8 @@ function Dashboard({ account, store }) {
   const herdPhotos = useHerdPhotos(account)
   const owner = account.role === 'Owner',
     home = owner ? 'Overview' : 'Field'
-  const rows = visible(account.rows),
+  const rows = flagWithdrawals(visible(account.rows).map(displayRecord)),
+    conflicts = owner ? withdrawalMatches(rows).filter(({m})=>m.sold>0) : [],
     pending = account.rows.filter(isReview)
   const [month, select] = useState(
     () =>
@@ -477,13 +518,23 @@ function Dashboard({ account, store }) {
   const [menu, show] = useState(false),
     [modal, set] = useState(null),
     [toast, say] = useState('')
+  const [showPayouts, setPayouts] = useState(false)
+  useEffect(() => {
+    if (!owner || modal?.kind !== 'plucking') return
+    const showSummary = () => setPayouts(true)
+    window.addEventListener('tiltich:payouts', showSummary)
+    return () => window.removeEventListener('tiltich:payouts', showSummary)
+  }, [owner, modal?.kind])
   const timer = useRef()
   const notify = (text) => {
     say(text)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => say(''), 3500)
   }
-  const close = () => set(null),
+  const close = () => {
+      setPayouts(false)
+      set(null)
+    },
     open = (kind, item) => set({ kind, item })
   const go = (p, t) => {
     show(false)
@@ -516,12 +567,24 @@ function Dashboard({ account, store }) {
     }
   }, [])
   const submit = async (payload) => {
+    if (payload.op==='correct_treatment'||payload.op==='update_rates'){
+      if(!owner||account.offline||!account.ready)throw Error('Reconnect as an owner and try again.')
+      if(account.queue.length)throw Error('Sync pending entries before making this change.')
+      const m={...payload,role:account.role,actor:account.actor||account.role,id:crypto.randomUUID()}
+      await api('sync',m)
+      await store.sync()
+      close()
+      notify('Saved.')
+      return true
+    }
     try {
       await store.submit(payload)
       close()
       notify('Saved.')
+      return true
     } catch (e) {
       alert(e.message)
+      return false
     }
   }
   const logout = () =>
@@ -547,38 +610,51 @@ function Dashboard({ account, store }) {
     submit,
     logout,
     reminders: reminders(rows),
-    alerts: alerts(rows),
+    conflicts,
+    alerts: [...(conflicts.length?['High priority · Review milk sold during withdrawal']:[]),...alerts(rows)],
   }
+  ctx.notices=useNotices(ctx)
   return (
     <div className="app">
       <Sidebar ctx={ctx} menu={menu} hide={() => show(false)} />
       <main inert={menu}>
         <Header ctx={ctx} showMenu={() => show(true)} />
         <div className="body">
+          <NoticeBanner ctx={ctx}/>
           {!account.cloud && (
             <a className="archive-banner" href="https://tiltich-smart-farm.nosh-6705.chatgpt.site/">
               Local copy · Open the shared farm for new entries
             </a>
           )}
           {account.cloud && !account.ready && (
-            <button className="status-bar" onClick={() => open('sync')}>
+            <button type="button" className="status-bar" onClick={() => open('sync')}>
               Preparing offline access. Keep this page open.
             </button>
           )}
           {(account.error || account.offline || account.queue.length > 0) && (
-            <button className="status-bar" onClick={() => open('sync')}>
+            <button type="button" className="status-bar" onClick={() => open('sync')} aria-live="polite">
+              {account.queue.some((m) => m.problem) && <strong>Sync issues · </strong>}
               {account.error ||
                 (account.offline ? 'Offline · ' : '') +
                   account.queue.length +
                   ' entries waiting to sync'}
+              {account.queue.some((m) => m.status === 'blocked') && ' · Linked entries waiting'}
               <ChevronRight size={16} />
             </button>
           )}
-          {page === 'Overview' ? <Overview ctx={ctx} /> : page==='Crops' && tab!=='Harvests' ? <CropFarms ctx={ctx}/> : <Content ctx={ctx} key={page} />}
+          {conflicts.length>0 && page!=='Review' && <button type="button" className="status-bar" onClick={()=>go('Review')}>High priority · Milk sold during withdrawal · Review {conflicts.length} {conflicts.length===1?'match':'matches'}</button>}
+          <PageBoundary key={page+tab}><React.Suspense fallback={<p role="status">Opening farm records…</p>}>
+          {owner && ownerPages.includes(page)?<OwnerScreen ctx={ctx} key={page}/>:page === 'Overview' ? <Overview ctx={ctx} /> : page==='Crops' && tab!=='Harvests' ? <CropFarms ctx={ctx}/> : <Content ctx={ctx} key={page} />}
+          </React.Suspense></PageBoundary>
         </div>
       </main>
       {!menu && <PhoneNav ctx={ctx} showMenu={() => show(true)} />}
+      <PageBoundary key={modal?.kind || "empty"}><React.Suspense fallback={<p role="status">Opening…</p>}>
       {modal && <Overlay key={modal.kind + (modal.item?.id || '')} ctx={ctx} modal={modal} />}
+      {owner && modal?.kind === 'plucking' && showPayouts && (
+        <PayoutDialog ctx={ctx} back={() => setPayouts(false)} />
+      )}
+      </React.Suspense></PageBoundary>
       {toast && (
         <div role="status" className="toast">
           {toast}
@@ -601,4 +677,5 @@ function App() {
     <Dashboard account={state} store={store} />
   )
 }
+initAppearance()
 createRoot(document.getElementById('root')).render(<App />)

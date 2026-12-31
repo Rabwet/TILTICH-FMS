@@ -1,14 +1,10 @@
 // Disposable loopback farm, separate from the live Supabase database.
-import { PGlite } from '@electric-sql/pglite'
+import { startV18 } from '../tests/db18.mjs'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { handle } from '../tiltich-online/src/cloud.mjs'
-const pg = new PGlite()
-await pg.exec(
-  'create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);',
-)
-await pg.exec(readFileSync('supabase/migrations/202612200001_tiltich.sql', 'utf8'))
+const pg = await startV18()
 const uid = '990135c3-0f52-4226-8232-928586c48234'
 await pg.query('insert into auth.users(id) values($1)', [uid])
 await pg.exec('set role service_role')
@@ -37,8 +33,8 @@ async function db(op, p = {}) {
 }
 const env = { OWNER_EMAIL: 'owner@example.test', PIN_PEPPER: randomBytes(32).toString('hex') }
 async function user(jwt) {
-  if (jwt === 'fixture-verified')
-    return { email: 'example@example.test', email_confirmed_at: '2026-12-01', id: uid }
+  if (jwt.startsWith('fixture.'))
+    return { email: 'example@example.test', app_metadata:{providers:['google']}, email_confirmed_at: '2026-12-01', id: uid }
   if (jwt === 'fixture-phone') return { phone: '254700000000', phone_confirmed_at: '2026-12-02', id: uid }
   return { email: 'fake@example.test', id: uid }
 }

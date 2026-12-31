@@ -19,6 +19,8 @@ const types = {
   svg: 'image/svg+xml',
   webmanifest: 'application/manifest+json',
   png: 'image/png',
+  webp: 'image/webp',
+  wav: 'audio/wav',
 }
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 const token = () => randomBytes(32).toString('hex')
@@ -171,7 +173,7 @@ export function createFarm(path = dataPath) {
         if (
           req.method !== 'GET' ||
           !type ||
-          !/^[\w.-]+$/.test(file) ||
+          !/^(?:[\w.-]+|chunks\/[\w-]+\.js)$/.test(file) ||
           !existsSync(join(root, 'dist', file))
         )
           fail(404, 'Not found.')
